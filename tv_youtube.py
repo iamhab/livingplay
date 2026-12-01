@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Tocar pelo aplicativo oficial do YouTube que já existe na TV (Chromecast / Google TV).
 
 O computador não baixa nada: ele só pede à TV para abrir o vídeo, e a própria TV o transmite. Assim um bloqueio

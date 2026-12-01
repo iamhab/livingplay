@@ -1,11 +1,11 @@
 # Termos de uso / Terms of use
 
-Versão 3 · 2026-11-30. Este texto é informativo e **não é aconselhamento jurídico**.
+Versão 4 · 2026-12-01. Este texto é informativo e **não é aconselhamento jurídico**.
 
 ## Português
 
 1. **O que é.** O Livingplay é um programa gratuito, de código aberto (licença MIT), para **uso pessoal e doméstico**: reproduz mídia na TV (aparelhos compatíveis com Chromecast) ou no computador, com fila, cache local e controle pelo celular.
-2. **Sua responsabilidade.** Você é o único responsável pelo conteúdo que baixa, salva e reproduz e pela forma como usa o programa. Respeite a legislação de direitos autorais do seu país e os **termos de serviço** dos sites e plataformas que você acessar. Muitos sites, **inclusive o YouTube**, não permitem baixar ou copiar conteúdo fora dos recursos que eles mesmos oferecem. O uso do programa pode contrariar esses termos e pode levar a consequências como suspensão da sua conta.
+2. **Sua responsabilidade.** Você é o único responsável pelo conteúdo que baixa, salva e reproduz e pela forma como usa o programa. Respeite a legislação de direitos autorais do seu país (no Brasil, a Lei 9.610/1998) e os **termos de serviço** dos sites e plataformas que você acessar. Muitos sites, **inclusive o YouTube**, não permitem baixar ou copiar conteúdo fora dos recursos que eles mesmos oferecem. O uso do programa pode contrariar esses termos e pode levar a consequências como suspensão da sua conta.
 3. **Conteúdo permitido.** Use o programa apenas com conteúdo que você **tem direito de reproduzir e salvar** (seu, de domínio público, com licença que permita ou com autorização do titular).
 4. **Uso proibido.** Não use o programa para distribuir, revender ou compartilhar conteúdo de terceiros, para burlar proteções técnicas, para fins comerciais com conteúdo alheio ou para qualquer atividade ilegal.
 5. **Sem garantias.** O programa é fornecido “como está”, sem garantia de funcionamento, de compatibilidade com qualquer site ou aparelho, nem de adequação a uma finalidade. Os sites podem mudar a qualquer momento e quebrar funções.
@@ -15,7 +15,9 @@ Versão 3 · 2026-11-30. Este texto é informativo e **não é aconselhamento ju
 9. **Mudanças.** Estes termos podem mudar. Quando mudarem, o programa pode pedir nova confirmação.
 10. **Titulares de direitos.** Se você é titular de direitos e acredita que algo neste repositório os viola, veja `COPYRIGHT_NOTICE.md`.
 11. **Versões modificadas.** O código pode ser modificado por qualquer pessoa (licença MIT). Estes termos valem para a versão original publicada pelo autor. Quem modificar, redistribuir ou usar o programa para outras finalidades é o único responsável pela própria versão e pelo uso que fizer dela (veja `DISCLAIMER.md` e `COPYRIGHT_NOTICE.md`).
-12. **Recursos da TV.** O programa pode pedir à TV que toque pelo aplicativo do YouTube dela e pode acionar automaticamente o “Pular anúncio” quando a TV permitir. Esses recursos dependem de serviços de terceiros, podem parar de funcionar a qualquer momento e podem contrariar os termos desses serviços. Você é responsável por decidir usá-los.
+12. **Recursos da TV.** O programa pode pedir à TV que toque pelo aplicativo do YouTube dela e, **somente se você ligar esse ajuste** (ele vem desligado), pode acionar o “Pular anúncio” quando o próprio YouTube liberar o botão. O programa não bloqueia anúncios. Esses recursos dependem de serviços de terceiros, podem parar de funcionar a qualquer momento e podem contrariar os termos desses serviços. Você é responsável por decidir usá-los.
+13. **Aceite.** Na primeira execução (e quando estes termos mudarem) o programa só abre depois que você marca “Li e aceito” e clica em “Aceitar e continuar”. Se não concordar, não use o programa.
+14. **Lei aplicável.** Para a versão original publicada pelo autor, aplicam-se as leis da República Federativa do Brasil, sem prejuízo dos direitos que a lei do seu país garantir.
 
 ## English
 
@@ -30,4 +32,6 @@ Versão 3 · 2026-11-30. Este texto é informativo e **não é aconselhamento ju
 9. **Changes.** These terms may change. The program may ask for confirmation again.
 10. **Rights holders.** See `COPYRIGHT_NOTICE.md`.
 11. **Modified versions.** Anyone may modify the code (MIT license). These terms apply to the original version published by the author. Whoever modifies, redistributes or uses the program for other purposes is solely responsible for their own version and its use (see `DISCLAIMER.md` and `COPYRIGHT_NOTICE.md`).
-12. **TV features.** The program may ask the TV to play through its own YouTube app and may automatically trigger “Skip ad” once the TV allows it. These features rely on third-party services, may stop working at any time and may go against those services' terms. Using them is your decision and responsibility.
+12. **TV features.** The program may ask the TV to play through its own YouTube app and, **only if you turn that setting on** (it is off by default), may trigger “Skip ad” once YouTube itself enables the button. The program does not block ads. These features rely on third-party services, may stop working at any time and may go against those services' terms. Using them is your decision and responsibility.
+13. **Acceptance.** On first run (and whenever these terms change) the program opens only after you tick “I have read and accept” and click “Accept and continue”. If you do not agree, do not use the program.
+14. **Governing law.** For the original version published by the author, the laws of the Federative Republic of Brazil apply, without prejudice to rights granted by the law of your country.

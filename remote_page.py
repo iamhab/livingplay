@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Página de controle para o celular. Os textos @@chave@@ vêm da tabela de idiomas (mesmo idioma do programa)."""
 
 REMOTE_HTML = r"""<!doctype html><html><head><meta charset=utf-8>

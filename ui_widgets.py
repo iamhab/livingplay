@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Componentes visuais próprios: botões arredondados, ícones vetoriais, controle segmentado e etiqueta de status.
 Tudo é desenhado em Canvas, então fica igual em qualquer Windows (sem depender de fontes de símbolos)."""
 import base64

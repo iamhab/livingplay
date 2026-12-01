@@ -1,9 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Botões que não somem, Conectar/Desconectar, excluir na tela principal, pergunta ao fechar e pular anúncio."""
 import os, sys, threading, time, tempfile, json
 
 S = tempfile.mkdtemp(prefix="tv_")
 os.environ["HOME"] = S
-open(S + "/.livingplay.json", "w").write('{"lang":"pt","terms_ok":1}')
+open(S + "/.livingplay.json", "w").write('{"lang":"pt","terms_ok":2}')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import livingplay as cp
 import ui_widgets, dialogs, tv_youtube

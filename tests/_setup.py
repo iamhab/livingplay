@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Prepara arquivos de apoio dos testes: copia os scripts do navegador e gera vídeos curtos de teste (webm)."""
 import os, shutil, subprocess
 

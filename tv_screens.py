@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Telas de "Conectado" e "Desconectado" na TV.
 
 Cada tela é uma animação curta desenhada com o Pillow e montada pelo ffmpeg (feita uma vez e guardada na subpasta

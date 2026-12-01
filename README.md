@@ -27,7 +27,7 @@ Você cola um link ou escolhe arquivos do computador e aperta play. O Livingplay
 - O Livingplay foi feito para **uso pessoal e doméstico**. Use **apenas conteúdo que você tem direito de reproduzir e salvar** (seu, de domínio público, licenciado ou autorizado pelo titular).
 - **Você é o único responsável** pelo que baixa, guarda e reproduz. Muitos sites, **inclusive o YouTube, não permitem baixar conteúdo fora dos recursos que eles oferecem**; usar o programa pode contrariar esses termos e levar à suspensão da sua conta.
 - O programa **não tenta contornar bloqueios, proteções técnicas ou limites** dos sites: não disfarça pedidos nem troca seu IP. Contribuições com esse objetivo não são aceitas.
-- **Anúncios:** quando a TV toca pelo YouTube dela, o Livingplay pede automaticamente o “Pular anúncio”, que a TV só aceita depois dos segundos obrigatórios. Não bloqueia anúncios. Automatizar esse botão **também pode contrariar os termos do YouTube**.
+- **Anúncios:** o Livingplay **não bloqueia anúncios**. Existe um recurso opcional, **desligado por padrão**, que aperta o “Pular anúncio” só depois que o próprio YouTube libera o botão. Ele só funciona se você ligar em **Ajustes → Reprodução**, por sua conta, e **pode contrariar os termos do YouTube**.
 - **Versões modificadas:** o código é aberto e qualquer pessoa pode modificá-lo. Os avisos deste repositório valem para a versão original publicada pelo autor. **Quem modificar, redistribuir ou usar o programa para outras finalidades é o único responsável pela própria versão e pelo uso que fizer dela.** Veja `DISCLAIMER.md`.
 - Este repositório **não contém nem distribui** vídeos, músicas ou outro conteúdo de terceiros. Nada aqui é aconselhamento jurídico.
 
@@ -39,7 +39,7 @@ Leia também: `TERMS_OF_USE.md` · `DISCLAIMER.md` · `PRIVACY_POLICY.md` · `SE
 - **Playlists:** quantas quiser (até 2.000 itens cada); salvar a fila atual como playlist com um clique.
 - **Se o YouTube recusar o download**, no Chromecast a própria TV toca o vídeo pelo aplicativo do YouTube dela (pode ter anúncios).
 - **Telas “Conectado” e “Desconectado”** animadas na TV, com botões **Conectar** e **Desconectar** sempre à mão.
-- **Pula o anúncio** assim que o YouTube da TV permitir (somente enquanto o programa está aberto).
+- **Opcional e desligado por padrão:** apertar “Pular anúncio” quando o YouTube da TV liberar o botão (somente se você ligar em Ajustes e enquanto o programa está aberto).
 - **Excluir vídeos baixados** na tela principal e, ao fechar, a pergunta: excluir os baixados agora ou manter.
 - **Arquivados:** lista tudo o que já está no computador, com busca, ordenação (recentes, nome, tamanho), tocar sem internet, renomear, excluir um, vários ou todos, e abrir a pasta.
 - **Arquivos com nome legível:** downloads novos ficam como `Título do vídeo [código].mp4`. O código no fim evita baixar de novo o que já existe.
@@ -87,7 +87,7 @@ Por padrão **nenhum cookie é usado**. Em **Ajustes → Avançado** dá para at
 
 ## O que foi testado
 
-Testes automatizados (pasta `tests/`, 20 roteiros). Até a versão 3.2.0 rodaram em **Linux com tela virtual, Chromecast simulado** e Chromium para a janela do modo Computador e a página do celular, nos dois modos de janela (barra própria e barra padrão). Da versão 3.3.0 em diante, a maior parte rodou em Windows 10 com TV simulada (incluindo `yt22`, `tv23` e `ui24`), e um download e a leitura de playlists foram conferidos no site real. Parte dos roteiros antigos depende de Linux ou Playwright e não roda por completo no Windows. **As funções novas da TV (telas, tocar pelo YouTube da TV e pular anúncio) não têm confirmação registrada em Chromecast real.** Varredura de vulnerabilidades das dependências (`pip-audit`, em 2026-11-30): nenhuma conhecida.
+Testes automatizados (pasta `tests/`, 21 roteiros). Até a versão 3.2.0 rodaram em **Linux com tela virtual, Chromecast simulado** e Chromium para a janela do modo Computador e a página do celular, nos dois modos de janela (barra própria e barra padrão). Da versão 3.3.0 em diante, a maior parte rodou em Windows 10 com TV simulada (incluindo `yt22`, `tv23` e `ui24`), e um download e a leitura de playlists foram conferidos no site real. Parte dos roteiros antigos depende de Linux ou Playwright e não roda por completo no Windows. **As funções novas da TV (telas, tocar pelo YouTube da TV e pular anúncio) não têm confirmação registrada em Chromecast real.** Na versão 3.5.1, `yt22`, `tv23`, `ui24`, `ui9`, `smoke` e o novo `legal25` passaram em Linux com tela virtual. Varredura de vulnerabilidades das dependências (`pip-audit`, em 2026-11-30): nenhuma conhecida.
 
 ## Licenças
 
@@ -117,7 +117,7 @@ Paste a link or pick files from your computer and press play. Livingplay keeps a
 - Livingplay is made for **personal and home use**. Use **only content you have the right to play and save**.
 - **You alone are responsible** for what you download, keep and play. Many sites, **including YouTube, do not allow downloading content outside the features they offer**; using the program may go against those terms and lead to account suspension.
 - The program **does not try to circumvent blocks, technical protections or limits** of any site: it does not disguise requests or change your IP. Contributions with that goal are not accepted.
-- **Ads:** when the TV plays through its own YouTube app, Livingplay automatically sends “Skip ad”, which the TV only accepts after the mandatory seconds. It does not block ads. Automating that button **may also go against YouTube's terms**.
+- **Ads:** Livingplay **does not block ads**. An optional feature, **off by default**, presses “Skip ad” only after YouTube itself enables the button. It works only if you turn it on under **Settings → Playback**, at your own risk, and it **may go against YouTube's terms**.
 - **Modified versions:** the code is open and anyone may modify it. The notices in this repository apply to the original version published by the author. **Whoever modifies, redistributes or uses the program for other purposes is solely responsible for their own version and for how it is used.** See `DISCLAIMER.md`.
 - This repository contains no third-party content. Nothing here is legal advice.
 
@@ -127,7 +127,7 @@ Paste a link or pick files from your computer and press play. Livingplay keeps a
 
 ### Features
 
-TV or on-computer playback; queue, repeat, shuffle, sleep timer, resume; unlimited playlists (up to 2,000 items each); playback through the TV's YouTube app when downloads are refused; animated "Connected"/"Disconnected" TV screens; automatic "Skip ad" once the TV allows it; delete downloaded videos from the main screen, with a keep-or-delete question on exit; **Archived** tab (search, sort, offline play, rename, delete one/many/all, open folder); readable file names (`Video title [id].mp4`); folder size limit with 50/75/90/100 % warnings (never deletes files it did not create); subtitles, even volume, optional H.265; cover screen for audio; phone remote (QR code, local network only, access code you can renew); **keyboard shortcuts everywhere** (F1 lists them); settings backup; Portuguese/English, light/dark theme, built-in tutorial.
+TV or on-computer playback; queue, repeat, shuffle, sleep timer, resume; unlimited playlists (up to 2,000 items each); playback through the TV's YouTube app when downloads are refused; animated "Connected"/"Disconnected" TV screens; optional "Skip ad" once the TV allows it (off by default); delete downloaded videos from the main screen, with a keep-or-delete question on exit; **Archived** tab (search, sort, offline play, rename, delete one/many/all, open folder); readable file names (`Video title [id].mp4`); folder size limit with 50/75/90/100 % warnings (never deletes files it did not create); subtitles, even volume, optional H.265; cover screen for audio; phone remote (QR code, local network only, access code you can renew); **keyboard shortcuts everywhere** (F1 lists them); settings backup; Portuguese/English, light/dark theme, built-in tutorial.
 
 ### Install (Windows)
 
@@ -143,7 +143,7 @@ Ads the TV does not let you skip play in full, and the automatic skip has not be
 
 ### What was tested
 
-20 test scripts in `tests/`. Up to 3.2.0 they ran on Linux with a virtual display and a simulated Chromecast; from 3.3.0 most ran on Windows 10 with a simulated TV, and a download and playlist reading were checked against the real site. Some older scripts need Linux or Playwright. **The new TV features have no recorded confirmation on a real Chromecast.** Dependency scan (`pip-audit`, 2026-11-30): no known vulnerabilities.
+21 test scripts in `tests/`. Up to 3.2.0 they ran on Linux with a virtual display and a simulated Chromecast; from 3.3.0 most ran on Windows 10 with a simulated TV, and a download and playlist reading were checked against the real site. Some older scripts need Linux or Playwright. **The new TV features have no recorded confirmation on a real Chromecast.** Dependency scan (`pip-audit`, 2026-11-30): no known vulnerabilities.
 
 ### Licenses
 

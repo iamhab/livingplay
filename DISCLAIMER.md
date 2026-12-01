@@ -13,7 +13,7 @@ O Livingplay foi criado para **uso pessoal e doméstico**: reproduzir na TV ou n
 - O usuário é o **único responsável** pelo conteúdo que baixa, guarda e reproduz e pela forma como usa o programa.
 - Um aviso como este **não torna legal** nenhum uso. A legalidade depende da lei aplicável, da licença do conteúdo e dos termos de cada site. Cabe ao usuário verificar isso.
 - O uso do programa pode contrariar os termos de serviço de alguns sites e levar ao bloqueio ou à suspensão de contas. O autor não garante que o uso seja livre de riscos.
-- Isso inclui o pedido automático de “Pular anúncio” quando a TV toca pelo YouTube dela.
+- Isso inclui o recurso opcional de “Pular anúncio”, que **vem desligado** e só funciona se o próprio usuário o ligar em Ajustes. O programa não bloqueia anúncios.
 
 ### Versões modificadas e outros usos
 
@@ -42,7 +42,7 @@ Livingplay was created for **personal and home use**: playing, on a TV or comput
 - The user is **solely responsible** for the content they download, keep and play and for how they use the program.
 - A notice like this does **not make any use lawful**. Lawfulness depends on applicable law, the content's license and each site's terms. That is for the user to check.
 - Using the program may go against some sites' terms of service and lead to account blocking or suspension. The author does not guarantee risk-free use.
-- This includes the automatic “Skip ad” request when the TV plays through its own YouTube app.
+- This includes the optional “Skip ad” feature, which **is off by default** and works only if the user turns it on in Settings. The program does not block ads.
 
 ### Modified versions and other uses
 

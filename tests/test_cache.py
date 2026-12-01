@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 import os, sys, json, time, shutil
 import tempfile; S=tempfile.mkdtemp(prefix="tv_")
 H=f"{S}/hc"; shutil.rmtree(H,ignore_errors=True); os.makedirs(H); os.environ["HOME"]=H

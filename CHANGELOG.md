@@ -1,5 +1,13 @@
 # Histórico de versões / Changelog
 
+## 3.5.1 — 2026-12-01
+
+- **Aceite expresso dos termos:** na primeira execução o programa só abre depois de marcar “Li e aceito” e clicar em “Aceitar e continuar”. Fechar a janela ou “Sair” é recusa. Quem já usava verá os termos de novo (versão 2).
+- **“Pular anúncio” agora é opcional e vem desligado.** Para usar, ligue em Ajustes → Reprodução. A escolha não vai para o backup de ajustes.
+- Cabeçalho de licença MIT (`SPDX-License-Identifier: MIT`) em todos os arquivos de código.
+- Termos de uso (versão 4): lei aplicável, aceite e referência à Lei 9.610/1998. README, aviso legal e documentação atualizados.
+- Novo teste `tests/legal25.py`.
+
 ## 3.5.0 — 2026-11-30
 
 - **Tela principal reorganizada** em passos numerados: 1 conectar a TV, 2 escolher o que assistir, 3 controlar a reprodução; depois a fila.

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Proteção contra bloqueios: reconhece o tipo de erro do site e controla o ritmo dos pedidos.
 
 O que evita bloqueio é pedir pouco e parar assim que o site reclama. Aqui nada disfarça o programa nem troca o

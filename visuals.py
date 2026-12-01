@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Telas da TV para o modo áudio: "Capa" (imagem elegante com o título e o artista).
 
 Tudo é gerado localmente: o Pillow desenha a cena e o ffmpeg junta imagem + música em um arquivo de vídeo comum,

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Tutorial curto e visual (8 passos), aberto pelo botão "Ver tutorial". Cada passo tem um desenho simples."""
 import tkinter as tk
 import winframe

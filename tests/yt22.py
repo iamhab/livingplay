@@ -1,9 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Bloqueios do YouTube: reconhecer o erro, pausar os downloads, tocar pelo YouTube da TV e acompanhar o fim."""
 import os, sys, threading, time, json, tempfile
 
 S = tempfile.mkdtemp(prefix="tv_")
 os.environ["HOME"] = S
-open(S + "/.livingplay.json", "w").write('{"lang":"pt","terms_ok":1}')
+open(S + "/.livingplay.json", "w").write('{"lang":"pt","terms_ok":2}')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg
 ff = imageio_ffmpeg.get_ffmpeg_exe()

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Ferramentas de mídia: legendas (arquivo ao lado, embutida ou do YouTube), volume uniforme e leitura do codec."""
 import glob
 import hashlib

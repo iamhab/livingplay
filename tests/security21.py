@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Segurança e robustez: configuração estragada, páginas, servidores locais, código de acesso, limpeza e registro."""
 import os, sys, threading, time, json, tempfile, socket, http.client
 D=tempfile.mkdtemp(prefix="tv_"); os.environ["CP_DPI"]="120"; os.environ["HOME"]=D+"/h"; os.makedirs(os.environ["HOME"],exist_ok=True)
 # configuração estragada de propósito: o programa tem que abrir mesmo assim
-json.dump({"lang":"pt","terms_ok":1,"max_gb":"abc","adjust":"nan","lookahead":"x","mode":"???","theme":5,
+json.dump({"lang":"pt","terms_ok":2,"max_gb":"abc","adjust":"nan","lookahead":"x","mode":"???","theme":5,
            "playlists":{"Boa":[{"title":"a","url":"https://x.y/1"}],"Ruim":"texto"},"session":{"tracks":"x"},
            "fold":[1,2],"cache":12345},open(os.environ["HOME"]+"/.livingplay.json","w"))
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

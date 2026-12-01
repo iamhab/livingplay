@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Reprodução no próprio computador.
 
 O vídeo toca numa janela própria (Microsoft Edge ou Google Chrome em modo "aplicativo", com um perfil separado,

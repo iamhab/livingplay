@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Barra de título própria: remove a barra do Windows e desenha minimizar / maximizar / fechar dentro da janela.
 
 Só é usada no Windows (ou com LP_FRAME=1, para testes). Se algo der errado, o usuário volta à barra padrão em

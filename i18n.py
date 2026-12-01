@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Textos do programa em Português (Brasil) e English. Para mudar um texto, edite aqui."""
 import locale
 
@@ -480,6 +482,14 @@ STR = {'app_title': (APP_NAME, APP_NAME),
  'h_screens': ('A TV mostra “Conectado” ao conectar e “Desconectado” ao desconectar ou fechar o programa.',
                'The TV shows “Connected” on connecting and “Disconnected” on disconnecting or quitting.'),
  'ck_screens': ('Mostrar na TV', 'Show on the TV'),
+ 'f_skipad': ('Pular anúncio automaticamente', 'Skip ads automatically'),
+ 'h_skipad': ('Desligado por padrão. Quando a TV toca pelo YouTube dela, aperta “Pular anúncio” só depois que o '
+              'próprio YouTube libera o botão. Não bloqueia anúncios. Pode contrariar os termos do YouTube: ligar é '
+              'decisão e responsabilidade sua.',
+              'Off by default. When the TV plays through its own YouTube app, presses “Skip ad” only after YouTube '
+              'itself enables the button. It does not block ads. It may go against YouTube\u2019s terms: turning it '
+              'on is your decision and responsibility.'),
+ 'ck_skipad': ('Ligar (por minha conta)', 'Turn on (at my own risk)'),
  'f_ytmode': ('Vídeos do YouTube no Chromecast', 'YouTube videos on the Chromecast'),
  'h_ytmode': ('Pelo YouTube da TV nada é baixado, então não há bloqueio de download; podem aparecer anúncios e as '
               'opções de qualidade, legendas e volume daqui não valem.',
@@ -556,7 +566,20 @@ STR = {'app_title': (APP_NAME, APP_NAME),
                 '\n'
                 'Reminder: the program is for personal use, and each person is responsible for what they '
                 'download and watch. Details are under the Menu, “Notices and legal information”.'),
- 'terms_ok': ('Vamos lá', "Let's go"),
+ 'terms_ok': ('Aceitar e continuar', 'Accept and continue'),
+ 'terms_exit': ('Sair', 'Quit'),
+ 'terms_ck': ('Li e aceito os Termos de uso, o Aviso legal e a Política de privacidade.',
+              'I have read and accept the Terms of use, the Disclaimer and the Privacy policy.'),
+ 'terms_legal': ('Ao continuar você declara que: (1) usará o programa só para uso pessoal e doméstico, com conteúdo '
+                 'que tem direito de reproduzir e guardar; (2) é o único responsável pelo que baixa, guarda e '
+                 'reproduz e por respeitar a lei e os termos de cada site; (3) entende que o programa é gratuito, de '
+                 'código aberto (MIT), fornecido “como está”, sem garantias, e não é afiliado ao Google nem ao '
+                 'YouTube. Textos completos: Menu → Avisos e github.com/iamhab/livingplay (versão {v}).',
+                 'By continuing you state that: (1) you will use the program only for personal and home use, with '
+                 'content you have the right to play and keep; (2) you alone are responsible for what you '
+                 'download, keep and play and for following the law and each site\u2019s terms; (3) you understand '
+                 'the program is free, open source (MIT), provided “as is”, without warranty, and not affiliated '
+                 'with Google or YouTube. Full texts: Menu → Notices and github.com/iamhab/livingplay (version {v}).'),
  'btn_notice': ('Avisos', 'Notices'),
  'notice_title': ('Avisos e informações legais', 'Notices and legal information'),
  'notice_body': ('Finalidade\n'

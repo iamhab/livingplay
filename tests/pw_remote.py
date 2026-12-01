@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 import sys, json, time, re
 from playwright.sync_api import sync_playwright
 url, out = sys.argv[1], sys.argv[2]

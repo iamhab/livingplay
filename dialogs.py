@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Janelas de pergunta do programa (confirmar / digitar um nome), no mesmo visual do resto: barra própria,
 botões arredondados, tema claro/escuro e teclado (Enter confirma, Esc cancela). Substituem as caixas padrão do Tk."""
 import tkinter as tk

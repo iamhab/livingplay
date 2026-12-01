@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 import os, sys, threading, time, json, shutil, subprocess, urllib.request, urllib.error
 import tempfile; S=tempfile.mkdtemp(prefix="tv_")
 H=f"{S}/hf2"; shutil.rmtree(H,ignore_errors=True); os.makedirs(H)
 os.environ["HOME"]=H; os.environ["CP_DPI"]="120"
-json.dump({"lang":"pt","terms_ok":1,"mode":"video","max_gb":2,"quality":"720"},open(H+"/.livingplay.json","w"))
+json.dump({"lang":"pt","terms_ok":2,"mode":"video","max_gb":2,"quality":"720"},open(H+"/.livingplay.json","w"))
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg; ff=imageio_ffmpeg.get_ffmpeg_exe()
 M=f"{H}/media"; os.makedirs(M)

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Livingplay - player e cache local para mídia na TV (compatível com Chromecast) ou no computador, com fila, linha do tempo e controle pelo celular."""
 import hashlib, hmac, json, os, queue, random, re, secrets, subprocess, sys, threading, time, traceback, urllib.parse
 # Versão instalada: o Python vem junto com o programa; diz ao Tk onde ficam as suas bibliotecas.
@@ -31,7 +33,7 @@ LOG = os.path.join(HOME, "." + APP_SLUG + ".log")
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CFGS = {"cache": os.path.join(HOME, APP_NAME + "Cache"), "max_gb": 3.0,
         "cookies_file": False, "mode": "video", "gap": 4.0, "quality": "auto", "screen": "cover",
-        "subs": "off", "norm": False, "hevc": False, "yt_mode": "auto", "tv_screens": True}
+        "subs": "off", "norm": False, "hevc": False, "yt_mode": "auto", "tv_screens": True, "skip_ad": False}
 UPDATED = {"done": False}
 PACE = {"t": 0.0}
 YT_MODES = ("auto", "direct", "download")  # auto: baixa e, se recusarem, toca pelo YouTube da TV
@@ -88,6 +90,7 @@ def sanitize_cfg(d):
         "subs": lambda v: v in ("off", "pt", "en"),
         "target": lambda v: v in ("cast", "pc"),
         "yt_mode": lambda v: v in YT_MODES,
+        "skip_ad": lambda v: isinstance(v, bool),
         "cache": lambda v: isinstance(v, str) and 0 < len(v) < 260,
         "token": lambda v: isinstance(v, str) and 20 <= len(v) <= 100,
         "ip": lambda v: isinstance(v, str) and len(v) <= 64,
@@ -1325,7 +1328,8 @@ class App(tk.Tk):
                  subs=self.cfg.get("subs") if self.cfg.get("subs") in ("off", "pt", "en") else "off",
                  norm=bool(self.cfg.get("norm", False)), hevc=bool(self.cfg.get("hevc", False)),
                     max_gb=float(self.cfg.get("max_gb", 3)),
-                    yt_mode=self.cfg.get("yt_mode", "auto"), tv_screens=bool(self.cfg.get("tv_screens", True)))
+                    yt_mode=self.cfg.get("yt_mode", "auto"), tv_screens=bool(self.cfg.get("tv_screens", True)),
+                    skip_ad=self.cfg.get("skip_ad") is True)  # desligado, salvo se o usuário ligar
         if self.cfg.get("cache"):
             CFGS["cache"] = self.cfg["cache"]
         self.theme = self.cfg.get("theme") if self.cfg.get("theme") in PALETTES else "Claro"
@@ -2048,6 +2052,10 @@ class App(tk.Tk):
         for val in YT_MODES:
             ttk.Radiobutton(ctl, text=T("yt_" + val), variable=self.var_ytmode, value=val,
                             command=self.apply_settings).pack(anchor="w")
+        ctl = self.field(c, T("f_skipad"), T("h_skipad"))
+        self.var_skipad = tk.BooleanVar(value=CFGS.get("skip_ad") is True)
+        ttk.Checkbutton(ctl, text=T("ck_skipad"), variable=self.var_skipad, command=self.apply_settings,
+                        style="Card.TCheckbutton").pack(side="left")
 
         # Legendas e som
         c = sec(T("sec_set_media"), "s_media")
@@ -3596,10 +3604,10 @@ class App(tk.Tk):
 
     def show_welcome(self):
         """Mostra de novo a tela de boas-vindas (só para ler; não muda nada)."""
-        self.wait_window(TermsGate(self))
+        self.wait_window(TermsGate(self, read_only=True))
 
     EXPORT_KEYS = ("playlists", "lang", "theme", "size", "mode", "quality", "max_gb", "subs", "norm", "hevc",
-                   "lookahead", "adjust", "target", "fold", "yt_mode", "tv_screens")
+                   "lookahead", "adjust", "target", "fold", "yt_mode", "tv_screens")  # skip_ad fica de fora: só se liga à mão
 
     def export_cfg(self):
         path = filedialog.asksaveasfilename(title=T("bk_export"), defaultextension=".json",
@@ -3747,8 +3755,9 @@ class App(tk.Tk):
         if self.var_ytmode.get() in YT_MODES:
             CFGS["yt_mode"] = self.var_ytmode.get()
         CFGS["tv_screens"] = bool(self.var_screens.get())
+        CFGS["skip_ad"] = bool(self.var_skipad.get())
         self.cfg.update(subs=CFGS["subs"], norm=CFGS["norm"], hevc=CFGS["hevc"], yt_mode=CFGS["yt_mode"],
-                        tv_screens=CFGS["tv_screens"])
+                        tv_screens=CFGS["tv_screens"], skip_ad=CFGS["skip_ad"])
         self.cfg.pop("browser", None)  # versões antigas guardavam o navegador dos cookies; não é mais usado
         self.cfg.update(max_gb=CFGS["max_gb"], lookahead=self.lookahead, adjust=self.adjust,
                         mode=CFGS["mode"], cookies_file=bool(CFGS.get("cookies_file")), cache=CFGS["cache"])
@@ -4354,7 +4363,7 @@ class App(tk.Tk):
                 if ms and tv_screens and tv_screens.is_screen(getattr(ms, "content_id", None)):
                     ms = None  # as telas de conexão não contam como reprodução
                 follow = self.yt_follow
-                if follow and tick % 3 == 0:
+                if follow and tick % 3 == 0 and CFGS.get("skip_ad") is True:  # só se o usuário ligou em Ajustes
                     try:
                         tv_youtube.skip_ad(c)
                     except Exception:
