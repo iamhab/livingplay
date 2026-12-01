@@ -1,5 +1,33 @@
 # Histórico de versões / Changelog
 
+## 3.5.0 — 2026-11-30
+
+- **Tela principal reorganizada** em passos numerados: 1 conectar a TV, 2 escolher o que assistir, 3 controlar a reprodução; depois a fila.
+- O que se usa raramente (celular, tutorial, atalhos, idioma, mensagens, avisos) foi para o **☰ Menu**.
+- Documentos atualizados (README com imagem da tela e uso em 3 passos, instalação, funcionamento, termos, privacidade, segurança e avisos de terceiros) e aviso claro sobre o pulo automático de anúncio.
+
+## 3.4.0 — 2026-11-30
+
+- **Corrigido:** botões e ícones sumiam depois de alguns minutos aberto.
+- **Pular anúncio sozinho** quando a TV toca pelo YouTube dela e o anúncio já permite pular.
+- Botões **Conectar** e **Desconectar** sempre visíveis.
+- Botão **Excluir vídeos baixados** na tela principal.
+- Ao fechar, se algo foi baixado desde a abertura, o programa pergunta se deve excluir ou manter.
+
+## 3.3.0 — 2026-11-30
+
+### Novidades
+- **Tocar pelo YouTube da própria TV** (Chromecast / Google TV): quando o download é recusado ou bloqueado, a TV abre o vídeo no aplicativo dela, sem o computador baixar nada. Em **Ajustes → Reprodução** dá para escolher: automático (padrão), sempre pela TV ou só o que for baixado. Transmissões ao vivo também passam a tocar assim.
+- **Telas "Conectado" e "Desconectado" na TV**, animadas (podem ser desligadas em Ajustes → TV / Conexão).
+- **Botão "Desconectar"**.
+- **Playlists grandes:** até 2.000 itens (antes 100). Vídeos privados ou apagados são pulados. Se a playlist não puder ser lida, a TV a abre sozinha.
+- Ao trocar de TV durante a reprodução, o vídeo continua na nova, do mesmo ponto.
+
+### Proteção contra bloqueios
+- Pausa que cresce a cada bloqueio repetido (15 min, 45 min, 2 h, 6 h) e **continua valendo depois de reabrir o programa**; "Tocar agora" não a apaga mais.
+- Reconhece também erro 429 e 403 (antes só o pedido de "confirme que não é um robô"); aviso de idade não conta como bloqueio.
+- Pausas entre os pedidos, no máximo 30 downloads adiantados por hora, e a fila para depois de 5 falhas seguidas ou sem rede, em vez de pedir todos os itens ao site.
+
 ## 3.2.0 — 2026-11-18
 
 ### Novidades

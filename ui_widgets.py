@@ -159,6 +159,13 @@ class _AA:
             ph = tk.PhotoImage(master=self.cv, data=self._render())
             _IMG_CACHE[key] = ph
         item = self.cv.create_image(self.ox, self.oy, anchor="nw", image=ph)
+        # cada Canvas segura as imagens que está mostrando: sem isso, esvaziar a memória de desenhos (_IMG_CACHE)
+        # apagava da tela os botões e ícones, que só voltavam quando o mouse passava por cima
+        held = self.cv.__dict__.setdefault("_aa_held", {})
+        shown = set(self.cv.find_all())
+        for old in [i for i in held if i not in shown]:
+            del held[old]
+        held[item] = ph
         for x, y, kw in self.texts:
             self.cv.create_text(x, y, **kw)
         return item

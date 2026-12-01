@@ -19,16 +19,18 @@ Relatos valem para a versão original deste repositório. Versões modificadas s
 - **Exclusões restritas** aos arquivos que o próprio programa criou; pastas sensíveis (raiz do disco, pasta do usuário, Windows, Arquivos de Programas) não são aceitas como pasta de vídeos. / *Deletion restricted to files the program created; sensitive folders are refused.*
 - **Imagens** de capa limitadas a 6 MB e 40 milhões de pixels. / *Cover images limited in size.*
 - **Uma instância por vez**, para evitar duas cópias gravando a mesma configuração. / *Single instance.*
+- **Excluir ao fechar** segue a mesma regra de exclusão e só alcança o que foi baixado na sessão. / *Delete-on-exit follows the same rules and only covers files downloaded in that session.*
 
 ## Limites conhecidos / Known limits
 
 - **HTTP sem criptografia (sem TLS) na rede local.** Quem estiver na mesma rede e capturar o tráfego Wi-Fi pode ver o código de acesso. **Use só em rede doméstica confiável.** Se suspeitar, gere um novo código. / *Unencrypted HTTP on the local network; use only on a trusted home network and renew the code if in doubt.*
 - **A TV não envia senha** ao buscar o arquivo; a proteção é o código aleatório na URL e a restrição à rede local. / *The TV sends no credentials.*
 - **Atualização automática do yt-dlp** pelo `pip`, a partir do PyPI, no máximo 1 vez a cada 24 h (os sites mudam e o yt-dlp precisa acompanhar). Isso depende da segurança do PyPI. / *yt-dlp is auto-updated from PyPI at most once every 24 h.*
+- **YouTube da TV:** o programa fala com um serviço não documentado do YouTube (biblioteca `casttube`) para dizer à TV o que tocar. / *Uses an undocumented YouTube service to control the TV app.*
 - **Cookies (`cookies.txt`)** dão acesso à sua conta; a opção vem desligada e exige confirmação. / *Cookies give access to your account; off by default.*
 - **Firewall do Windows:** permita o programa apenas em rede **Privada**. / *Allow only on Private networks.*
 
 ## Verificações feitas / Checks performed
 
-- `pip-audit -r requirements.txt` em 2026-11-18: **nenhuma vulnerabilidade conhecida**. Repita periodicamente. / *No known vulnerabilities on 2026-11-18; repeat periodically.*
+- `pip-audit -r requirements.txt` em 2026-11-30: **nenhuma vulnerabilidade conhecida**. Repita periodicamente. / *No known vulnerabilities on 2026-11-30; repeat periodically.*
 - Revisão do código focada em segurança e estabilidade (servidores locais, entradas, exclusão de arquivos, chamadas entre threads). **Não houve auditoria independente.** / *Code review focused on security and stability; no independent audit.*

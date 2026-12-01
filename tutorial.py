@@ -58,8 +58,8 @@ def d2(c, W, H):  # adicionar vídeos
     rrect(c, px(40), px(44), W - px(40), px(78), px(8), fill=p["surface2"], outline=p["border"])
     c.create_text(px(54), px(61), text="https://exemplo.com/video…", anchor="w", font=font(0), fill=p["muted"])
     _btn(c, px(40), px(96), px(170), px(128), T("btn_playnow"), True)
-    _btn(c, px(182), px(96), px(262), px(128), T("btn_queue"))
-    _btn(c, px(274), px(96), px(400), px(128), T("btn_files"))
+    _btn(c, px(182), px(96), px(340), px(128), T("btn_queue"))
+    _btn(c, px(352), px(96), W - px(40), px(128), T("btn_files"))
     for i in range(2):
         y = px(146) + i * px(24)
         c.create_text(px(48), y + px(9), text=f"{i + 1}.", anchor="w", font=font(-1), fill=p["muted"])

@@ -4,15 +4,15 @@
 
 **EN —** Livingplay's own code is MIT-licensed (see `LICENSE`). This repository **does not include** any third-party code, binary or package. The libraries below are installed **separately on each user's machine** by `pip` from PyPI. Each one is licensed by its own project and that license governs that component.
 
-Levantamento feito em 2026-11-17 a partir dos metadados dos pacotes instalados no ambiente de teste (versões testadas abaixo). Os metadados podem estar incompletos ou mudar em versões futuras: **confira o arquivo de licença de cada pacote instalado**. / Collected on 2026-11-17 from installed package metadata; check each package's own license file.
+Levantamento de licenças feito em 2026-11-17 (versões conferidas de novo em 2026-11-30) a partir dos metadados dos pacotes instalados no ambiente de teste (versões testadas abaixo). Os metadados podem estar incompletos ou mudar em versões futuras: **confira o arquivo de licença de cada pacote instalado**. / Licenses collected on 2026-11-17 (versions rechecked on 2026-11-30) from installed package metadata; check each package's own license file.
 
 ## Dependências diretas / Direct dependencies
 
 | Pacote | Versão testada | Licença (metadados) | Projeto |
 | --- | --- | --- | --- |
-| yt-dlp | 2026.10.26 | Unlicense | https://github.com/yt-dlp/yt-dlp |
+| yt-dlp | 2026.11.23 | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | PyChromecast | 14.1.1 | MIT | https://github.com/home-assistant-libs/pychromecast |
-| imageio-ffmpeg | 0.8.1 | BSD-2-Clause | https://github.com/imageio/imageio-ffmpeg |
+| imageio-ffmpeg | 0.8.2 | BSD-2-Clause | https://github.com/imageio/imageio-ffmpeg |
 | deno (pacote Python) | 2.9.8 | MIT | https://deno.com |
 | segno | 1.6.6 | BSD | https://github.com/heuer/segno |
 | DejaVu Sans Mono (fonte embutida) | — | Bitstream Vera / DejaVu (livre) | https://dejavu-fonts.github.io (texto em assets/fonts/DEJAVU-LICENSE.txt) |
@@ -24,8 +24,8 @@ Levantamento feito em 2026-11-17 a partir dos metadados dos pacotes instalados n
 | --- | --- | --- | --- |
 | brotli | 1.2.1 | MIT | https://github.com/google/brotli |
 | casttube | 0.2.1 | MIT | http://github.com/ur1katz/casttube |
-| certifi | 2026.10.23 | **MPL-2.0** | https://github.com/certifi/python-certifi |
-| charset-normalizer | 3.5.2 | MIT | https://github.com/jawah/charset_normalizer |
+| certifi | 2026.11.20 | **MPL-2.0** | https://github.com/certifi/python-certifi |
+| charset-normalizer | 3.5.3 | MIT | https://github.com/jawah/charset_normalizer |
 | idna | 3.20 | BSD-3-Clause | https://github.com/kjd/idna |
 | ifaddr | 0.2.0 | MIT | https://github.com/pydron/ifaddr |
 | **mutagen** | 1.48.1 | **GPL-2.0-or-later** | https://mutagen.readthedocs.io |
@@ -45,7 +45,7 @@ Levantamento feito em 2026-11-17 a partir dos metadados dos pacotes instalados n
 - **Deno** (executável instalado pelo pacote `deno`) e **yt-dlp-ejs** são usados pelo yt-dlp para executar JavaScript quando o site exige.
 
 - **Instaladores.** Este repositório publica só o código-fonte. Um instalador que inclua o Python, as bibliotecas acima e o ffmpeg **redistribui** esses componentes e obriga quem o distribui a cumprir as licenças deles (GPL, LGPL, MPL etc.). / *This repository publishes source code only; an installer bundling these components redistributes them and its distributor must comply with their licenses.*
-- **Verificação de vulnerabilidades:** `pip-audit -r requirements.txt` em 2026-11-18 não encontrou vulnerabilidades conhecidas. / *No known vulnerabilities found on 2026-11-18.*
+- **Verificação de vulnerabilidades:** `pip-audit -r requirements.txt` em 2026-11-30 não encontrou vulnerabilidades conhecidas. / *No known vulnerabilities found on 2026-11-30.*
 
 Os textos completos das licenças estão nos arquivos de cada pacote instalado (pasta `site-packages/<pacote>-<versão>.dist-info/`) e nos repositórios acima.
 

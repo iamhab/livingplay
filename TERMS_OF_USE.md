@@ -1,6 +1,6 @@
 # Termos de uso / Terms of use
 
-Versão 2 · 2026-11-18. Este texto é informativo e **não é aconselhamento jurídico**.
+Versão 3 · 2026-11-30. Este texto é informativo e **não é aconselhamento jurídico**.
 
 ## Português
 
@@ -15,6 +15,7 @@ Versão 2 · 2026-11-18. Este texto é informativo e **não é aconselhamento ju
 9. **Mudanças.** Estes termos podem mudar. Quando mudarem, o programa pode pedir nova confirmação.
 10. **Titulares de direitos.** Se você é titular de direitos e acredita que algo neste repositório os viola, veja `COPYRIGHT_NOTICE.md`.
 11. **Versões modificadas.** O código pode ser modificado por qualquer pessoa (licença MIT). Estes termos valem para a versão original publicada pelo autor. Quem modificar, redistribuir ou usar o programa para outras finalidades é o único responsável pela própria versão e pelo uso que fizer dela (veja `DISCLAIMER.md` e `COPYRIGHT_NOTICE.md`).
+12. **Recursos da TV.** O programa pode pedir à TV que toque pelo aplicativo do YouTube dela e pode acionar automaticamente o “Pular anúncio” quando a TV permitir. Esses recursos dependem de serviços de terceiros, podem parar de funcionar a qualquer momento e podem contrariar os termos desses serviços. Você é responsável por decidir usá-los.
 
 ## English
 
@@ -29,3 +30,4 @@ Versão 2 · 2026-11-18. Este texto é informativo e **não é aconselhamento ju
 9. **Changes.** These terms may change. The program may ask for confirmation again.
 10. **Rights holders.** See `COPYRIGHT_NOTICE.md`.
 11. **Modified versions.** Anyone may modify the code (MIT license). These terms apply to the original version published by the author. Whoever modifies, redistributes or uses the program for other purposes is solely responsible for their own version and its use (see `DISCLAIMER.md` and `COPYRIGHT_NOTICE.md`).
+12. **TV features.** The program may ask the TV to play through its own YouTube app and may automatically trigger “Skip ad” once the TV allows it. These features rely on third-party services, may stop working at any time and may go against those services' terms. Using them is your decision and responsibility.

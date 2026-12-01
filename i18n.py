@@ -119,20 +119,25 @@ STR = {'app_title': (APP_NAME, APP_NAME),
  'h_welcome': ('Mostra de novo a mensagem da primeira vez que você abriu o programa.', 'Shows again the message from the first time you opened the program.'),
  'b_welcome': ('Ver boas-vindas', 'Show welcome'),
  'tab_set': ('Ajustes', 'Settings'),
- 'sec_add': ('ADICIONAR VÍDEOS', 'ADD VIDEOS'),
+ 'sec_add': ('ESCOLHA O QUE ASSISTIR', 'CHOOSE WHAT TO WATCH'),
+ 'step_connect': ('CONECTE SUA TV', 'CONNECT YOUR TV'),
+ 'lbl_paste': ('Cole aqui o link do vídeo ou da playlist do YouTube:', 'Paste the YouTube video or playlist link here:'),
+ 'btn_menu': ('☰ Menu', '☰ Menu'),
+ 'menu_show_log': ('Mostrar mensagens detalhadas', 'Show detailed messages'),
+ 'menu_hide_log': ('Ocultar mensagens detalhadas', 'Hide detailed messages'),
  'btn_playnow': ('Tocar agora', 'Play now'),
- 'btn_queue': ('Fila', 'Queue'),
+ 'btn_queue': ('Adicionar à fila', 'Add to queue'),
  'btn_files': ('Arquivos do PC', 'PC files'),
  'hint_add': ('Cole o link de um vídeo ou de uma playlist (clipe, entrevista, podcast, documentário, show, '
               'transmissão...). “Tocar agora” troca a fila; “Fila” adiciona no final.',
               'Paste a video or playlist link (clip, interview, podcast, documentary, show, live stream...). '
               '“Play now” replaces the queue; “Queue” adds to the end.'),
- 'lbl_mylists': ('Minhas playlists', 'My playlists'),
+ 'lbl_mylists': ('Ou uma playlist salva:', 'Or a saved playlist:'),
  'btn_open_pl': ('Abrir', 'Open'),
  'pl_pick_ph': ('Escolha uma playlist...', 'Choose a playlist...'),
- 'sec_now': ('TOCANDO AGORA', 'NOW PLAYING'),
+ 'sec_now': ('CONTROLE A REPRODUÇÃO', 'CONTROL PLAYBACK'),
  'nothing': ('Nada tocando', 'Nothing playing'),
- 'now_hint': ('Cole um link acima e clique em “Tocar agora”.', 'Paste a link above and click “Play now”.'),
+ 'now_hint': ('O vídeo escolhido no passo 2 aparece aqui.', 'The video chosen in step 2 shows up here.'),
  'now_item': ('Item {i} de {n}', 'Item {i} of {n}'),
  'hint_ctl': ('Atalhos: espaço toca ou pausa  ·  ← → pulam 10 s  ·  ↑ ↓ volume  ·  F1 mostra todos', 'Shortcuts: space plays or pauses  ·  ← → skip 10 s  ·  ↑ ↓ volume  ·  F1 shows them all'),
  'lbl_volume': ('Volume', 'Volume'),
@@ -150,13 +155,10 @@ STR = {'app_title': (APP_NAME, APP_NAME),
                 'plays without depending on the connection.'),
  'dl_count': ('Baixados: {r}/{n}', 'Downloaded: {r}/{n}'),
  'queue_from': ('Playlist: {name}', 'Playlist: {name}'),
- 'bot_help': ('O YouTube bloqueou novos downloads por um tempo (pede para confirmar que você não é robô). '
-              'Vídeos já baixados continuam tocando. Novos voltam a ser tentados sozinhos em 15 minutos. '
-              'Você também pode tentar mais tarde ou atualizar o yt-dlp (o programa faz isso sozinho no '
-              'máximo uma vez por dia).',
-              'YouTube blocked new downloads for a while (it asks to confirm you are not a robot). Videos '
-              'already downloaded keep playing. New ones are retried automatically in 15 minutes. You can '
-              'also try again later or update yt-dlp (the program does this by itself at most once a day).'),
+ 'bot_help': ('O YouTube bloqueou novos downloads por um tempo. Para proteger seu IP, o programa parou de baixar '
+              'até {h}. Vídeos já baixados continuam tocando e, no Chromecast, os novos tocam pelo YouTube da TV.',
+              'YouTube blocked new downloads for a while. To protect your IP, the program stopped downloading until '
+              '{h}. Downloaded videos keep playing and, on the Chromecast, new ones play through the TV\u2019s YouTube.'),
  'untitled': ('Vídeo', 'Video'),
  'err_convert': ('Não consegui converter este arquivo: {e}', 'Could not convert this file: {e}'),
  'err_notfound': ('arquivo não encontrado: {p}', 'file not found: {p}'),
@@ -198,8 +200,8 @@ STR = {'app_title': (APP_NAME, APP_NAME),
  'preparing_item': ('[{i}/{n}] Preparando: {t}', '[{i}/{n}] Preparing: {t}'),
  'playing_item': ('Tocando ({i}/{n}): {t}', 'Playing ({i}/{n}): {t}'),
  'play_fail': ("Não consegui tocar '{t}': {e}", "Could not play '{t}': {e}"),
- 'stopped_blocked': ('Parei: o YouTube bloqueou novos downloads (nova tentativa automática às {h}) e nenhum '
-                     'item desta fila está baixado ainda. Tente mais tarde.',
+ 'stopped_blocked': ('Parei: o YouTube bloqueou novos downloads (nova tentativa a partir das {h}) e não há outro item '
+                     'desta fila baixado. Tente mais tarde.',
                      'Stopped: YouTube blocked new downloads (automatic retry at {h}) and no item in this '
                      'queue is downloaded yet. Please try again later.'),
  'stopped_none': ('Parei: nenhum item da fila tocou. Último erro: {e}',
@@ -431,10 +433,10 @@ STR = {'app_title': (APP_NAME, APP_NAME),
             'The program looks for Chromecasts on your network by itself. Pick your TV in the list and click '
             'Connect. The indicator shows Online, Offline or Connecting.'),
  'tut2_t': ('Adicione vídeos e playlists', 'Add videos and playlists'),
- 'tut2_d': ('Cole o link de um vídeo ou playlist e clique em Tocar agora (troca a fila) ou Fila (adiciona no '
-            'fim). Arquivos do seu PC também entram na fila.',
-            'Paste a video or playlist link and click Play now (replaces the queue) or Queue (adds to the '
-            'end). Files from your PC can join the queue too.'),
+ 'tut2_d': ('Cole o link de um vídeo ou playlist e clique em Tocar agora (troca a fila) ou Adicionar à fila (vai para '
+            'o fim). Arquivos do seu PC também entram na fila.',
+            'Paste a video or playlist link and click Play now (replaces the queue) or Add to queue (goes to '
+            'the end). Files from your PC can join the queue too.'),
  'tut3_t': ('Toque, pause e controle', 'Play, pause and control'),
  'tut3_d': ('Use os botões grandes para tocar, pausar, pular faixa ou 10 segundos, repetir e embaralhar. Pelo teclado: espaço toca ou pausa, ← → pulam 10 s, ↑ ↓ mudam o volume. F1 mostra todos os atalhos.', 'Use the big buttons to play, pause, skip a track or 10 seconds, repeat and shuffle. With the keyboard: space plays or pauses, ← → skip 10 s, ↑ ↓ change the volume. F1 shows every shortcut.'),
  'tut4_t': ('Chromecast ou computador', 'Chromecast or computer'),
@@ -448,9 +450,9 @@ STR = {'app_title': (APP_NAME, APP_NAME),
             'The sound follows the chosen destination: TV (Chromecast) or computer. Watching on the TV while '
             'listening on the PC is not offered, because the sound would be out of sync.'),
  'tut6_t': ('Controle no celular', 'Phone remote'),
- 'tut6_d': ('Clique em “Controle no celular” e leia o QR code com a câmera. Com o celular no mesmo Wi-Fi, '
+ 'tut6_d': ('No Menu, clique em “Controle no celular” e leia o QR code com a câmera. Com o celular no mesmo Wi-Fi, '
             'você controla tudo pelo navegador. Só quem tem o QR code controla.',
-            'Click “Phone remote” and scan the QR code with your camera. With your phone on the same Wi-Fi, '
+            'In the Menu, click “Phone remote” and scan the QR code with your camera. With your phone on the same Wi-Fi, '
             'you control everything from its browser. Only whoever has the QR code can control it.'),
  'tut7_t': ('Arquivados e espaço', 'Archived files and space'),
  'tut7_d': ('A aba Arquivados lista tudo o que já está no computador: busque, ordene, toque sem internet, renomeie (F2) ou exclua (Delete). Em Ajustes > Armazenamento você vê o espaço usado e limpa o que quiser; nada é apagado sem confirmação.', 'The Archived tab lists everything already on the computer: search, sort, play offline, rename (F2) or delete (Delete). Under Settings > Storage you see the space used and clean up what you want; nothing is deleted without asking.'),
@@ -466,6 +468,41 @@ STR = {'app_title': (APP_NAME, APP_NAME),
  'r_queue': ('FILA DE REPRODUÇÃO', 'PLAYBACK QUEUE'),
  'r_empty': ('A fila está vazia.', 'The queue is empty.'),
  'r_item': ('Item %1 de %2', 'Item %1 of %2'),
+ 'btn_disconnect': ('Desconectar', 'Disconnect'),
+ 'st_disconnected': ('Desconectado', 'Disconnected'),
+ 'disconnected_msg': ('Desconectado de {name}. Para voltar, clique em “Procurar TV” ou conecte em Ajustes.',
+                      'Disconnected from {name}. To come back, click “Find TV” or connect in Settings.'),
+ 'tv_on': ('Conectado', 'Connected'),
+ 'tv_on_sub': ('Esta TV está conectada ao {app}', 'This TV is connected to {app}'),
+ 'tv_off': ('Desconectado', 'Disconnected'),
+ 'tv_off_sub': ('A conexão com o {app} foi encerrada', 'The connection to {app} has ended'),
+ 'f_screens': ('Telas de conexão na TV', 'Connection screens on the TV'),
+ 'h_screens': ('A TV mostra “Conectado” ao conectar e “Desconectado” ao desconectar ou fechar o programa.',
+               'The TV shows “Connected” on connecting and “Disconnected” on disconnecting or quitting.'),
+ 'ck_screens': ('Mostrar na TV', 'Show on the TV'),
+ 'f_ytmode': ('Vídeos do YouTube no Chromecast', 'YouTube videos on the Chromecast'),
+ 'h_ytmode': ('Pelo YouTube da TV nada é baixado, então não há bloqueio de download; podem aparecer anúncios e as '
+              'opções de qualidade, legendas e volume daqui não valem.',
+              'Through the TV\u2019s YouTube nothing is downloaded, so downloads cannot be blocked; ads may appear and '
+              'the quality, subtitle and volume options here do not apply.'),
+ 'yt_auto': ('Automático: baixa e, se o YouTube recusar, a TV toca', 'Automatic: download, and if YouTube refuses, the TV plays it'),
+ 'yt_direct': ('Sempre pelo YouTube da TV (baixa só quando você pedir)', 'Always through the TV\u2019s YouTube (downloads only when you ask)'),
+ 'yt_download': ('Só tocar o que for baixado (como antes)', 'Only play what is downloaded (as before)'),
+ 'via_tv_youtube': ('pelo YouTube da TV', 'through the TV\u2019s YouTube'),
+ 'to_tv_youtube': ('Sem download para “{t}”: pedindo à TV para tocar pelo YouTube dela...',
+                   'No download for “{t}”: asking the TV to play it through its YouTube...'),
+ 'list_to_tv': ('Não deu para ler a playlist daqui. A TV vai abrir a lista pelo YouTube dela.',
+                'The playlist could not be read here. The TV will open it through its YouTube.'),
+ 'list_tv_only': ('Essa playlist só pode ser tocada no Chromecast.', 'That playlist can only be played on the Chromecast.'),
+ 'tv_playlist': ('Playlist do YouTube (na TV)', 'YouTube playlist (on the TV)'),
+ 'err_live': ('transmissão ao vivo não pode ser baixada', 'live streams cannot be downloaded'),
+ 'err_nofile': ('o download não gerou um arquivo', 'the download produced no file'),
+ 'btn_connect': ('Conectar', 'Connect'),
+ 'quit_title': ('Fechar o Livingplay', 'Quit Livingplay'),
+ 'quit_ask': ('Você deseja excluir os vídeos baixados recentemente ou mantê-los no computador?',
+              'Do you want to delete the recently downloaded videos or keep them on this computer?'),
+ 'quit_delete': ('Excluir (liberar espaço)', 'Delete (free up space)'),
+ 'quit_keep': ('Não excluir (manter os vídeos para assistir mais tarde)', 'Do not delete (keep the videos to watch later)'),
  'bad_url': ('Link inválido. Use um endereço que comece com http:// ou https://.',
              'Invalid link. Use an address that starts with http:// or https://.'),
  'f_frame': ('Barra da janela', 'Window bar'),
@@ -505,20 +542,20 @@ STR = {'app_title': (APP_NAME, APP_NAME),
                 'Tudo fica guardado no seu computador, então o que você já baixou toca rápido, mesmo sem '
                 'internet boa.\n'
                 '\n'
-                'Qualquer dúvida, o botão “Ver tutorial” mostra o caminho. Aproveite!\n'
+                'Qualquer dúvida, “Ver tutorial”, no Menu, mostra o caminho. Aproveite!\n'
                 '\n'
                 'Lembrete: o programa é para uso pessoal, e cada pessoa é responsável pelo que baixa e assiste. '
-                'Os detalhes ficam em “Avisos”, no rodapé.',
+                'Os detalhes ficam no Menu, em “Avisos e informações legais”.',
                 'Your videos and music on the TV or the computer, the easy way: paste a link, pick files '
                 'from your PC and press play.\n'
                 '\n'
                 'Everything is kept on your computer, so what you already downloaded plays fast, even on a '
                 'weak connection.\n'
                 '\n'
-                'Any questions, the “Show tutorial” button shows the way. Enjoy!\n'
+                'Any questions, “Show tutorial”, in the Menu, shows the way. Enjoy!\n'
                 '\n'
                 'Reminder: the program is for personal use, and each person is responsible for what they '
-                'download and watch. Details are under “Notices”, at the bottom.'),
+                'download and watch. Details are under the Menu, “Notices and legal information”.'),
  'terms_ok': ('Vamos lá', "Let's go"),
  'btn_notice': ('Avisos', 'Notices'),
  'notice_title': ('Avisos e informações legais', 'Notices and legal information'),

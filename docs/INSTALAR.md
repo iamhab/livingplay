@@ -63,9 +63,9 @@ Dê dois cliques em **`criar-atalho.bat`**. Ele cria o atalho **Livingplay**, co
 
 ## Primeiros passos no programa
 
-1. Escolha onde tocar: **Chromecast** (TV) ou **Computador**.
-2. Na aba **Reproduzir**, cole um link ou clique para escolher arquivos do computador e aperte play.
-3. Aperte **F1** para ver os atalhos do teclado e use **Ver tutorial**, no alto, para um passeio guiado.
+1. **Passo 1 da tela:** escolha a TV e clique em **Conectar** (ou marque **Computador** em “Reproduzir em”).
+2. **Passo 2:** cole o link e clique em **Tocar agora**, ou escolha arquivos do computador.
+3. **Passo 3:** controle a reprodução. Aperte **F1** para ver os atalhos e use **☰ Menu → Ver tutorial** para um passeio guiado.
 4. Em **Ajustes → Armazenamento**, defina o limite de espaço da pasta de vídeos.
 
 ## Atualizar para uma versão nova
@@ -81,7 +81,7 @@ Suas playlists, ajustes e vídeos **não se perdem**: eles ficam na sua pasta de
 1. Feche o Livingplay.
 2. Apague a pasta do programa e os atalhos `Livingplay` da Área de Trabalho e do Menu Iniciar.
 3. Para apagar também seus dados, abra a sua pasta de usuário (`C:\Users\SEU_NOME`) e apague:
-   - `.livingplay.json`, `.livingplay.log`, `.livingplay.log.old` e `.livingplay.lock`;
+   - `.livingplay.json`, `.livingplay.log`, `.livingplay.log.old`, `.livingplay.lock`, `.livingplay.pause` e `.livingplay.ytdlp`;
    - a pasta `.livingplay_window`;
    - a pasta de vídeos `LivingplayCache` (ou a que você escolheu em Ajustes).
 4. Se não for usar o Python para mais nada, desinstale-o em **Configurações → Aplicativos**.
@@ -94,13 +94,13 @@ Suas playlists, ajustes e vídeos **não se perdem**: eles ficam na sua pasta de
 | “precisa do Python 3.11 ou mais novo” | Instale a versão atual pelo python.org. |
 | “nao tem o Tkinter” | Reinstale o Python pelo python.org e, em **Customize installation**, deixe marcado **tcl/tk and IDLE**. |
 | Erro ao instalar as dependências | Confira a internet e rode o `iniciar.bat` de novo: ele continua de onde parou. Se persistir, apague a pasta `.venv` e tente outra vez. |
-| A TV não aparece | Computador e TV na **mesma rede Wi-Fi**; Firewall permitido em **Redes privadas** (passo 4); clique em **Procurar TV**. Em último caso, digite o IP da TV em **Ajustes → Avançado**. |
+| A TV não aparece | Computador e TV na **mesma rede Wi-Fi**; Firewall permitido em **Redes privadas** (passo 4); clique em **Procurar TV** e depois em **Conectar**. Em último caso, digite o IP da TV em **Ajustes → Avançado**. |
 | O celular não abre o controle | Celular no **mesmo Wi-Fi** do computador; leia o QR code de novo. |
 | O antivírus bloqueou algo | O antivírus pode estranhar o `iniciar.bat` ou o ffmpeg baixado pelo `pip`. Os arquivos vêm do PyPI oficial; se confiar, libere a pasta do Livingplay no antivírus. |
 | “O Livingplay já está aberto” | Ele já está rodando: procure a janela na barra de tarefas. |
 | Mudei a pasta de lugar e o atalho parou | Rode o `criar-atalho.bat` de novo, a partir da pasta nova. |
 
-Se nada resolver, use o botão **Copiar mensagens**, no rodapé do programa, e abra uma *issue* no GitHub colando o texto. Apague antes qualquer link ou nome pessoal.
+Se nada resolver, use **☰ Menu → Copiar mensagens**, no alto do programa, e abra uma *issue* no GitHub colando o texto. Apague antes qualquer link ou nome pessoal.
 
 ---
 
@@ -118,6 +118,8 @@ This repository publishes **source code only** (no ready-made .exe). Installing 
 
 **Update:** close the program, extract the new ZIP over the same folder, and open it again; your playlists, settings and videos live in your user folder and are kept.
 
-**Uninstall:** delete the program folder and shortcuts. To remove your data too, delete `.livingplay.json`, `.livingplay.log*`, `.livingplay.lock`, the `.livingplay_window` folder and the `LivingplayCache` folder (or the one you chose) from your user folder.
+**Uninstall:** delete the program folder and shortcuts. To remove your data too, delete `.livingplay.json`, `.livingplay.log*`, `.livingplay.lock`, `.livingplay.pause`, `.livingplay.ytdlp`, the `.livingplay_window` folder and the `LivingplayCache` folder (or the one you chose) from your user folder.
+
+**First steps:** 1. pick your TV and click **Connect**; 2. paste a link and click **Play now**; 3. control playback. The **☰ Menu** has the tutorial, shortcuts and “Copy messages”.
 
 **Common problems:** “Python not found” or the Store opens: install from python.org with PATH ticked, and turn off the `python.exe`/`python3.exe` app execution aliases in Windows Settings. “needs Python 3.11”: install the current version. “no Tkinter”: reinstall Python with **tcl/tk and IDLE** ticked. Dependency install failed: check the internet and run `iniciar.bat` again; if needed delete `.venv`. TV not found: same Wi-Fi, firewall allowed on Private networks, **Find TV**, or enter the TV IP under **Settings → Advanced**. Moved the folder: run `criar-atalho.bat` again.

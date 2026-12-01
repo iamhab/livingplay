@@ -10,12 +10,15 @@ from tkinter import ttk, filedialog
 from app_info import APP_NAME, APP_SLUG, TERMS_VERSION
 try:
     import visuals  # tela Capa (precisa do Pillow); sem ele o áudio toca como antes
+    import tv_screens  # telas "Conectado"/"Desconectado" na TV (também usam o Pillow)
 except Exception:
-    visuals = None
+    visuals = tv_screens = None
 from i18n import T, LANGS, LANG, detect_lang, set_lang
 import winframe
 import dialogs
 import mediatools
+import tv_youtube
+import yt_guard
 from ui_widgets import ScrollBox, UI, Btn, Segmented, Pill, Logo, draw_icon, rrect, oval, Chevron, hide_title_icon
 from pc_player import PCDevice, pc_html
 from remote_page import REMOTE_HTML
@@ -28,10 +31,12 @@ LOG = os.path.join(HOME, "." + APP_SLUG + ".log")
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CFGS = {"cache": os.path.join(HOME, APP_NAME + "Cache"), "max_gb": 3.0,
         "cookies_file": False, "mode": "video", "gap": 4.0, "quality": "auto", "screen": "cover",
-        "subs": "off", "norm": False, "hevc": False}
+        "subs": "off", "norm": False, "hevc": False, "yt_mode": "auto", "tv_screens": True}
 UPDATED = {"done": False}
 PACE = {"t": 0.0}
-BOT = "Sign in to confirm"
+YT_MODES = ("auto", "direct", "download")  # auto: baixa e, se recusarem, toca pelo YouTube da TV
+PLAYLIST_MAX, MIX_MAX = 2000, 100  # "mix" é uma lista sem fim montada pelo site: um pedaço basta
+GONE_TITLES = ("[Private video]", "[Deleted video]")
 BAD_PREFIX = ("Não consegui", "Parei", "Erro", "ERRO", "O YouTube bloqueou", "Could not", "Stopped", "Error",
               "YouTube blocked", "Unexpected")
 DIRECT = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg",
@@ -41,6 +46,10 @@ DIRECT = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mp3
 
 class Blocked(Exception):
     pass
+
+
+class Refused(Exception):
+    """O download não deu certo, mas a TV talvez consiga tocar pelo aplicativo do YouTube dela."""
 
 
 def log(text):
@@ -78,6 +87,7 @@ def sanitize_cfg(d):
         "quality": lambda v: isinstance(v, str) and len(v) <= 10,
         "subs": lambda v: v in ("off", "pt", "en"),
         "target": lambda v: v in ("cast", "pc"),
+        "yt_mode": lambda v: v in YT_MODES,
         "cache": lambda v: isinstance(v, str) and 0 < len(v) < 260,
         "token": lambda v: isinstance(v, str) and 20 <= len(v) <= 100,
         "ip": lambda v: isinstance(v, str) and len(v) <= 64,
@@ -97,7 +107,7 @@ def sanitize_cfg(d):
                 out[k] = int(v) if k == "lookahead" else v
             except (TypeError, ValueError):
                 out.pop(k)
-    for k in ("norm", "hevc", "cookies_file", "native_frame", "terms_ok"):
+    for k in ("norm", "hevc", "cookies_file", "native_frame", "terms_ok", "tv_screens"):
         if k in out and not isinstance(out[k], (bool, int)):
             out.pop(k)
     pls = out.get("playlists")
@@ -203,7 +213,9 @@ def update_ytdlp(force=False):
 
 def common(deno_path=None):
     """Opções padrão do yt-dlp. Sem truques para driblar bloqueios; cookies.txt só se o usuário ativou em Ajustes."""
-    o = {"quiet": True, "no_warnings": True}
+    # pausas entre os pedidos e poucas repetições: insistir depressa é o que mais leva o site a bloquear
+    o = {"quiet": True, "no_warnings": True, "sleep_interval_requests": 0.75, "sleep_interval_subtitles": 2,
+         "retries": 3, "extractor_retries": 1, "fragment_retries": 5, "socket_timeout": 30}
     if deno_path:
         o["js_runtimes"] = {"deno": {"path": deno_path}}
     if CFGS.get("cookies_file"):
@@ -608,18 +620,29 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
             tot = d.get("total_bytes") or d.get("total_bytes_estimate")
             if tot:
                 progress(int(d.get("downloaded_bytes", 0) * 100 / tot))
+    live = []
+
+    def no_live(info, *, incomplete=False):  # transmissão ao vivo não termina de baixar nunca
+        if info.get("is_live"):
+            live.append(1)
+            return "live"
+        return None
     opts = common(deno_path)
     opts.update(noplaylist=True, format=fmt, ffmpeg_location=ffmpeg,
                 outtmpl=os.path.join(CFGS["cache"], OUTTMPL), windowsfilenames=True,
-                progress_hooks=[hook], noprogress=True)
+                progress_hooks=[hook], noprogress=True, match_filter=no_live)
     if not audio:
         opts["merge_output_format"] = "mp4"
     with yt_dlp.YoutubeDL(opts) as y:
         info = y.extract_info(url, download=True)
+    if live:
+        raise RuntimeError("LP_LIVE: " + T("err_live"))
     path = (info.get("requested_downloads") or [{}])[0].get("filepath")
     if not path:
         c = [f for f in os.listdir(CFGS["cache"]) if (f.startswith(info["id"] + ".") or f"[{info['id']}]" in f)
              and not f.endswith((".json", ".part"))]
+        if not c:
+            raise RuntimeError(T("err_nofile"))
         path = os.path.join(CFGS["cache"], c[0])
     if CFGS.get("norm"):  # volume uniforme: só mexe no som, o vídeo é copiado
         mediatools.normalize(ffmpeg, path)
@@ -641,7 +664,8 @@ def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None
     try:
         return _download(url, ffmpeg, deno_path, mode, progress)
     except Exception as e:
-        if UPDATED["done"] or BOT in str(e):
+        # atualizar o yt-dlp resolve mudanças do site; não resolve bloqueio, vídeo removido nem falta de rede
+        if UPDATED["done"] or yt_guard.classify(e) not in ("other", "refused"):
             raise
         UPDATED["done"] = True
         if on_update:
@@ -717,17 +741,21 @@ def load_tracks(url, deno_path=None):
         return [{"id": video_id(url), "title": url, "url": url}], 0
     import yt_dlp
     opts = common(deno_path)
-    opts.update(extract_flat="in_playlist", playlistend=100)
+    limit = MIX_MAX if yt_guard.list_id(url).startswith("RD") else PLAYLIST_MAX
+    opts.update(extract_flat="in_playlist", playlistend=limit)
     with yt_dlp.YoutubeDL(opts) as y:
         info = y.extract_info(url, download=False)
     tracks = []
     for e in (info.get("entries") or []):
-        if not e:
+        if not e or e.get("title") in GONE_TITLES:  # privados e apagados: nem pede ao site
             continue
         u = e.get("url") or ""
         if not u.startswith("http"):
             u = f"https://www.youtube.com/watch?v={e.get('id')}"
-        tracks.append({"id": e.get("id"), "title": e.get("title") or e.get("id"), "url": u})
+        t = {"id": e.get("id"), "title": e.get("title") or e.get("id"), "url": u}
+        if e.get("duration"):
+            t["dur"] = int(e["duration"])
+        tracks.append(t)
     if not tracks:
         return [{"id": video_id(url), "title": info.get("title", url), "url": url}], 0
     m = re.search(r"[?&]v=([\w-]{11})", url)
@@ -759,11 +787,18 @@ def lan_ip(host="8.8.8.8"):
 class Watcher:
     """Avisa o app quando a música termina."""
 
-    def __init__(self, app):
-        self.app = app
+    def __init__(self, app, device=None):
+        self.app, self.device = app, device
+
+    def load_media_failed(self, queue_item_id, error_code):
+        log(f"a TV recusou a mídia (erro {error_code})")
 
     def new_media_status(self, status):
         try:
+            if self.device is not None and self.device is not self.app.cast:
+                return  # aviso de uma TV que não é mais a escolhida
+            if getattr(self.app, "yt_follow", None):
+                return  # pelo YouTube da TV quem decide o fim é o acompanhamento (anúncios também "terminam")
             if status.player_state == "IDLE" and status.idle_reason == "FINISHED":
                 self.app.on_finished()
         except Exception:
@@ -893,7 +928,7 @@ class FileServer:
                 self.send_response(code)
                 ext = os.path.splitext(p)[1].lower()
                 self.send_header("Content-Type", "text/vtt; charset=utf-8" if ext == ".vtt"
-                                 else DIRECT.get(ext, "video/mp4"))
+                                 else "image/png" if ext == ".png" else DIRECT.get(ext, "video/mp4"))
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(end - start + 1))
                 if code == 206:
@@ -1289,7 +1324,8 @@ class App(tk.Tk):
                  screen="cover",
                  subs=self.cfg.get("subs") if self.cfg.get("subs") in ("off", "pt", "en") else "off",
                  norm=bool(self.cfg.get("norm", False)), hevc=bool(self.cfg.get("hevc", False)),
-                    max_gb=float(self.cfg.get("max_gb", 3)))
+                    max_gb=float(self.cfg.get("max_gb", 3)),
+                    yt_mode=self.cfg.get("yt_mode", "auto"), tv_screens=bool(self.cfg.get("tv_screens", True)))
         if self.cfg.get("cache"):
             CFGS["cache"] = self.cfg["cache"]
         self.theme = self.cfg.get("theme") if self.cfg.get("theme") in PALETTES else "Claro"
@@ -1307,7 +1343,13 @@ class App(tk.Tk):
         self.cur_path = ""
         self.armed = self.playing = False
         self.repeat_on = self.shuffle_on = self.stop_after = self.bulk = False
-        self.sleep_at, self.blocked_until, self.block_msg_until = None, 0.0, 0.0
+        self.sleep_at = None
+        # a pausa depois de um bloqueio vale também depois de fechar e abrir o programa
+        self.pause_dl = yt_guard.Pause(os.path.join(HOME, "." + APP_SLUG + ".pause"))
+        self.yt_follow = None  # acompanhamento quando a própria TV está tocando pelo YouTube
+        self.new_downloads = set()  # vídeos baixados desde que o programa abriu (para perguntar ao fechar)
+        self.tv_gens = {}
+        self._asking = self._delete_new = False
         self.latency, self.adjust = 2.0, float(self.cfg.get("adjust", 0))
         self.lookahead = int(self.cfg.get("lookahead", 3))
         self.pos = self.dur_now = self.dur = 0
@@ -1316,6 +1358,7 @@ class App(tk.Tk):
         self._vol_t, self._shown_playing = 0.0, None
         self.play_lock, self.fetch_lock, self.cfg_lock = (threading.Lock(), threading.Lock(),
                                                           threading.Lock())
+        self.tools_lock = threading.RLock()
         self.closing = False
         self.vis_lock, self.vis_failed = threading.Lock(), set()
         self.space_level, self.space_nums = 0, None
@@ -1515,7 +1558,9 @@ class App(tk.Tk):
                 self.folds[cands[-1]][2](False, False)
                 self.auto_closed.append(cands[-1])
             self.update_idletasks()
-            nw, nh = min(self.winfo_reqwidth(), int(sw * 0.96)), min(self.winfo_reqheight(), int(sh * 0.92))
+            # largura mínima de projeto: com menos que isso os botões de cada grupo se separam em várias linhas
+            nw = min(max(self.winfo_reqwidth(), self.px(760)), int(sw * 0.96))
+            nh = min(self.winfo_reqheight(), int(sh * 0.92))
             self.minsize(nw, nh)
             cw, ch = self.winfo_width(), self.winfo_height()
             if cw < nw or ch < nh:
@@ -1545,50 +1590,54 @@ class App(tk.Tk):
         p, px = self.pal, self.px
         Flow.hook = self.fit_soon
         top = winframe.build_bar(self)  # com a barra própria, os controles da janela ficam na mesma linha do cabeçalho
-        if top:  # tudo numa linha só: marca | PT/EN, tutorial, celular | minimizar, maximizar, fechar
+        if top:  # uma linha só: marca | Menu | minimizar, maximizar, fechar
             brand = tk.Frame(top, bg=p["bg"])
             brand.pack(side="left", padx=(px(18), 0), pady=px(8))
             Logo(brand).pack(side="left", padx=(0, px(10)))
             tk.Label(brand, text=T("app_title"), font=self.f_title, bg=p["bg"], fg=p["text"]).pack(side="left")
-            for wd, kw in ((Btn(top, text=T("btn_remote"), command=self.qr_window), dict(padx=(px(8), px(4)))),
-                           (Btn(top, text=T("btn_tutorial"), command=self.open_tutorial), dict(padx=(px(8), 0)))):
-                wd.pack(side="right", **kw)
-            self.lang_sw = Segmented(top, [("pt", "PT"), ("en", "EN")], LANG["v"], command=self.apply_language,
-                                     toggle=True, height=28)
-            self.lang_sw.pack(side="right", padx=(px(8), 0))
+            self.menu_btn = Btn(top, text=T("btn_menu"), command=self.show_menu)
+            self.menu_btn.pack(side="right", padx=(px(8), 0))
             top.make_draggable()
         else:
-            head = Flow(self, p["bg"], gap=px(10), vgap=px(6))
-            head.pack(fill="x", padx=px(18), pady=(px(12), px(4)))
-            brand = tk.Frame(head, bg=p["bg"])
-            Logo(brand).pack(side="left", padx=(0, px(10)))
-            tt = tk.Frame(brand, bg=p["bg"])
-            tt.pack(side="left")
-            tk.Label(tt, text=T("app_title"), font=self.f_title, bg=p["bg"], fg=p["text"]).pack(anchor="w")
-            tk.Label(tt, text=T("subtitle"), font=self.f_small, bg=p["bg"], fg=p["muted"]).pack(anchor="w")
-            head.add(brand)
-            head.add(tk.Frame(head, bg=p["bg"], width=1, height=1), grow=True)
-            self.lang_sw = Segmented(head, [("pt", "PT"), ("en", "EN")], LANG["v"], command=self.apply_language,
-                                     toggle=True, height=28)
-            head.add(self.lang_sw)
-            head.add(Btn(head, text=T("btn_tutorial"), command=self.open_tutorial))
-            head.add(Btn(head, text=T("btn_remote"), command=self.qr_window))
+            head = tk.Frame(self, bg=p["bg"])
+            head.pack(fill="x", padx=px(18), pady=(px(10), px(6)))
+            Logo(head).pack(side="left", padx=(0, px(10)))
+            tk.Label(head, text=T("app_title"), font=self.f_title, bg=p["bg"], fg=p["text"]).pack(side="left")
+            self.menu_btn = Btn(head, text=T("btn_menu"), command=self.show_menu)
+            self.menu_btn.pack(side="right")
 
-        bar = Flow(self, p["bg"], gap=px(10), vgap=px(6))
-        bar.pack(fill="x", padx=px(18), pady=(px(2), px(6)))
-        lab = tk.Frame(bar, bg=p["bg"])
-        tk.Label(lab, text=T("lbl_playon"), font=self.f_small, bg=p["bg"], fg=p["muted"]).pack(side="left", padx=(0, px(8)))
-        self.target_sw = Segmented(lab, [("cast", T("tgt_cast")), ("pc", T("tgt_pc"))], self.target,
-                                   command=self.on_target)
-        self.target_sw.pack(side="left")
-        bar.add(lab)
-        self.pill = Pill(bar)
-        bar.add(self.pill)
-        self.combo = ttk.Combobox(bar, state="readonly", width=24)
+        # passo 1: a TV. Fica acima das abas, porque vale para o programa todo
+        box = tk.Frame(self, bg=p["bg"])
+        box.pack(fill="x", padx=px(18))
+        card = tk.Frame(box, bg=p["surface"], highlightbackground=p["border"], highlightthickness=1)
+        card.pack(fill="x")
+        title = tk.Frame(card, bg=p["surface"])
+        title.pack(fill="x", padx=px(12), pady=(px(6), px(4)))
+        self.badge(title, 1).pack(side="left", padx=(0, px(8)))
+        tk.Label(title, text=T("step_connect"), bg=p["surface"], fg=p["text"], font=self.f_head).pack(side="left")
+        self.pill = Pill(title)
+        self.pill.pack(side="right")
+        body = tk.Frame(card, bg=p["surface"])
+        body.pack(fill="x", padx=px(14), pady=(0, px(8)))
+        bar = Flow(body, p["surface"], gap=px(8), vgap=px(6))
+        bar.pack(fill="x")
+        self.combo = ttk.Combobox(bar, state="readonly", width=18)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.connect(self.combo.get()))
-        bar.add(self.combo)
+        bar.add(self.combo, grow=True)
+        self.conn_btn = Btn(bar, text=T("btn_connect"), style="Accent.TButton", command=self.connect_button)
+        self.disc_btn = Btn(bar, text=T("btn_disconnect"), command=self.disconnect_tv)
+        self.bar_flow = bar
+        bar.add(self.conn_btn)
+        bar.add(self.disc_btn)
         bar.add(Btn(bar, text=T("btn_find"), command=self.discover))
+        lab = tk.Frame(body, bg=p["surface"])
+        lab.pack(fill="x", pady=(px(6), 0))
+        tk.Label(lab, text=T("lbl_playon"), font=self.f_small, bg=p["surface"], fg=p["muted"]).pack(side="left", padx=(0, px(8)))
+        self.target_sw = Segmented(lab, [("cast", T("tgt_cast")), ("pc", T("tgt_pc"))], self.target,
+                                   command=self.on_target, height=28)
+        self.target_sw.pack(side="left")
 
+        # rodapé: só a mensagem do momento (e o aviso de pasta cheia); o resto está no Menu
         foot = tk.Frame(self, bg=p["bg"])
         foot.pack(side="bottom", fill="x", padx=px(18), pady=(0, px(8)))
         ff = Flow(foot, p["bg"], gap=px(6), vgap=px(4))
@@ -1601,10 +1650,6 @@ class App(tk.Tk):
         ff.add(self.space_btn)
         ff.show(self.space_btn, False)  # só aparece quando a pasta passa de 50% do limite
         self.space_flow = ff
-        ff.add(Btn(ff, text=T("btn_notice"), style="Mini.TButton", command=lambda: NoticeDialog(self)))
-        self.det_btn = Btn(ff, text=T("details"), command=self.toggle_details)
-        ff.add(self.det_btn)
-        ff.add(Btn(ff, text=T("copy_log"), command=self.copy_log))
         self.box = tk.Text(foot, height=7, wrap="word", font=self.f_mono, bg=p["surface"], fg=p["text"],
                            relief="flat", bd=0, highlightthickness=1, highlightbackground=p["border"],
                            state="disabled", padx=8, pady=6)
@@ -1719,10 +1764,53 @@ class App(tk.Tk):
             self.box.pack(fill="x", pady=(8, 0))
             self.box.see("end")
         self.box_shown = not self.box_shown
-        self.det_btn.config(text=T("details"))
         self.fit_soon()
 
-    def fold(self, parent, title, row, key, grow=False, flow=None, default_open=True):
+    def badge(self, parent, number):
+        """Bolinha numerada que mostra a ordem dos passos."""
+        p, n = self.pal, self.px(22)
+        c = tk.Canvas(parent, width=n, height=n, bg=p["surface"], highlightthickness=0, bd=0)
+        oval(c, 1, 1, n - 1, n - 1, fill=p["accent"], outline=p["accent"])
+        c.create_text(n / 2, n / 2, text=str(number), fill=p["on_accent"], font=self.f_head)
+        return c
+
+    # ---------- menu (o que se usa raramente) ----------
+    def build_menu(self):
+        p = self.pal
+        look = dict(tearoff=0, bg=p["surface"], fg=p["text"], activebackground=p["accent"],
+                    activeforeground=p["on_accent"], selectcolor=p["accent"], font=self.f_small, bd=1, relief="solid")
+        old = getattr(self, "menu", None)
+        if old is not None:
+            try:
+                old.destroy()
+            except tk.TclError:
+                pass
+        m = self.menu = tk.Menu(self, **look)
+        m.add_command(label=T("btn_remote"), command=self.qr_window)
+        m.add_command(label=T("btn_tutorial"), command=self.open_tutorial)
+        m.add_command(label=T("f_keys"), accelerator="F1", command=self.show_keys)
+        m.add_separator()
+        langs = tk.Menu(m, **look)
+        self.var_menu_lang = tk.StringVar(value=LANG["v"])
+        for code, name in LANGS.items():
+            langs.add_radiobutton(label=name, value=code, variable=self.var_menu_lang,
+                                  command=lambda c=code: self.apply_language(c))
+        m.add_cascade(label=T("f_lang"), menu=langs)
+        m.add_separator()
+        m.add_command(label=T("menu_hide_log" if self.box_shown else "menu_show_log"), command=self.toggle_details)
+        m.add_command(label=T("copy_log"), command=self.copy_log)
+        m.add_command(label=T("notice_title"), command=lambda: NoticeDialog(self))
+        return m
+
+    def show_menu(self):
+        m, b = self.build_menu(), self.menu_btn
+        x = b.winfo_rootx() + b.winfo_width() - m.winfo_reqwidth()
+        try:
+            m.tk_popup(max(0, x), b.winfo_rooty() + b.winfo_height() + 2)
+        finally:
+            m.grab_release()
+
+    def fold(self, parent, title, row, key, grow=False, flow=None, default_open=True, step=None):
         """Seção com seta: clique no título para abrir/fechar. Devolve (corpo, área extra do cabeçalho)."""
         p, px = self.pal, self.px
         outer = tk.Frame(parent, bg=p["surface"], highlightbackground=p["border"], highlightthickness=1)
@@ -1735,7 +1823,10 @@ class App(tk.Tk):
         head.grid(row=0, column=0, sticky="ew", padx=px(12), pady=(px(7), px(5)))
         arrow = Chevron(head, p["accent"], p["surface"])
         arrow.pack(side="left")
-        lab = tk.Label(head, text=title, bg=p["surface"], fg=p["muted"], font=self.f_head)
+        mark = self.badge(head, step) if step else None
+        if mark:
+            mark.pack(side="left", padx=(0, px(8)))
+        lab = tk.Label(head, text=title, bg=p["surface"], fg=p["text"] if step else p["muted"], font=self.f_head)
         lab.pack(side="left")
         extra = tk.Frame(head, bg=p["surface"])
         extra.pack(side="right")
@@ -1771,7 +1862,7 @@ class App(tk.Tk):
             if not st["open"]:
                 self.last_open = key
             setopen(not st["open"])
-        for w in (head, arrow, lab):
+        for w in (head, arrow, lab) + ((mark,) if mark else ()):
             w.bind("<Button-1>", toggle)
         self.folds[key] = (toggle, st, setopen)
         apply()
@@ -1788,25 +1879,27 @@ class App(tk.Tk):
     def _page_play(self, f):
         px, p = self.px, self.pal
         sf = p["surface"]
-        c1, _ = self.fold(f, T("sec_add"), 0, "add")
+        # passo 2: escolher
+        c1, _ = self.fold(f, T("sec_add"), 0, "add", step=2)
         c1.columnconfigure(0, weight=1)
+        self.wlabel(c1, T("lbl_paste"), fg=p["text"]).grid(row=0, column=0, sticky="ew", pady=(0, px(4)))
         rf = Flow(c1, sf, gap=px(6), vgap=px(6))
-        rf.grid(row=0, column=0, sticky="ew")
+        rf.grid(row=1, column=0, sticky="ew")
         self.link = ttk.Entry(rf, font=self.f_small, width=16)
         self.link.bind("<Return>", lambda e: self.play_link(True))
         rf.add(self.link, grow=True)
         rf.add(Btn(rf, text=T("btn_playnow"), style="Accent.TButton", command=lambda: self.play_link(True)))
         rf.add(Btn(rf, text=T("btn_queue"), command=lambda: self.play_link(False)))
-        rf.add(Btn(rf, text=T("btn_files"), command=self.add_files))
         qf = Flow(c1, sf, gap=px(6), vgap=px(6))
-        qf.grid(row=1, column=0, sticky="ew", pady=(px(6), 0))
+        qf.grid(row=2, column=0, sticky="ew", pady=(px(8), 0))
         qf.add(ttk.Label(qf, text=T("lbl_mylists"), style="CardMuted.TLabel"))
-        self.pl_quick = ttk.Combobox(qf, state="readonly", width=22)
+        self.pl_quick = ttk.Combobox(qf, state="readonly", width=14)
         qf.add(self.pl_quick, grow=True)
         qf.add(Btn(qf, text=T("btn_open_pl"), command=self.open_quick_pl))
-        self.hint(c1, T("hint_add")).grid(row=2, column=0, sticky="ew", pady=(px(4), 0))
+        qf.add(Btn(qf, text=T("btn_files"), command=self.add_files))
 
-        c2, _ = self.fold(f, T("sec_now"), 1, "now")
+        # passo 3: controlar
+        c2, _ = self.fold(f, T("sec_now"), 1, "now", step=3)
         c2.columnconfigure(0, weight=1)
         self.now_title = self.wlabel(c2, T("nothing"), font=self.f_big, fg=p["text"])
         self.now_title.grid(row=0, column=0, sticky="ew")
@@ -1837,8 +1930,6 @@ class App(tk.Tk):
         for b in (self.btn_shuf, self.btn_prev, self.btn_back, self.play_btn, self.btn_fwd, self.btn_next,
                   self.btn_rep, self.btn_stop):
             tr.add(b)
-        self.hint(c2, T("hint_ctl")).grid(row=4, column=0, sticky="ew")
-
         bf = Flow(c2, sf, gap=px(18), vgap=px(8))
         bf.grid(row=5, column=0, sticky="ew", pady=(px(8), 0))
         g1 = tk.Frame(bf, bg=sf)
@@ -1869,10 +1960,6 @@ class App(tk.Tk):
         c3, ex = self.fold(f, T("sec_queue"), 2, "queue", grow=True)
         c3.columnconfigure(0, weight=1)
         c3.rowconfigure(0, weight=1)
-        self.save_btn = Btn(ex, text=T("btn_save_queue"), command=self.save_queue)
-        self.save_btn.pack(side="right")
-        self.bulk_btn = Btn(ex, text=T("bulk_start"), command=self.toggle_bulk)
-        self.bulk_btn.pack(side="right", padx=(0, px(6)))
         self.dl_lbl = ttk.Label(ex, text="", style="CardMuted.TLabel")
         self.dl_lbl.pack(side="right", padx=px(10))
         self.q_lbl = ttk.Label(ex, text="", style="CardMuted.TLabel")
@@ -1882,7 +1969,16 @@ class App(tk.Tk):
         self.lst.bind("<Double-Button-1>", lambda e: self.pick())
         self.lst.bind("<Return>", lambda e: (self.pick(), "break")[-1])
         self.lst.bind("<Delete>", lambda e: (self.remove_queue_item(), "break")[-1])
-        self.hint(c3, T("hint_queue")).grid(row=1, column=0, sticky="ew", pady=(px(6), 0))
+        # tudo o que mexe na fila e nos arquivos baixados, junto; apagar fica separado, do outro lado
+        qa = Flow(c3, sf, gap=px(6), vgap=px(6))
+        qa.grid(row=1, column=0, sticky="ew", pady=(px(8), 0))
+        self.bulk_btn = Btn(qa, text=T("bulk_start"), command=self.toggle_bulk)
+        self.save_btn = Btn(qa, text=T("btn_save_queue"), command=self.save_queue)
+        self.delv_btn = Btn(qa, text=T("b_delvids"), command=self.delete_videos)
+        qa.add(self.bulk_btn)
+        qa.add(self.save_btn)
+        qa.add(tk.Frame(qa, bg=sf, width=1, height=1), grow=True)
+        qa.add(self.delv_btn)
 
     def field(self, c, label, hint=""):
         px = self.px
@@ -1926,6 +2022,11 @@ class App(tk.Tk):
         bb.pack(fill="x", pady=(px(6), 0))
         bb.add(Btn(bb, text=T("b_connect"), style="Accent.TButton", command=self.connect_selected))
         bb.add(Btn(bb, text=T("b_research"), command=self.discover))
+        bb.add(Btn(bb, text=T("btn_disconnect"), command=self.disconnect_tv))
+        ctl = self.field(c, T("f_screens"), T("h_screens"))
+        self.var_screens = tk.BooleanVar(value=bool(CFGS.get("tv_screens", True)))
+        ttk.Checkbutton(ctl, text=T("ck_screens"), variable=self.var_screens, command=self.apply_settings,
+                        style="Card.TCheckbutton").pack(side="left")
 
         # 2) Reprodução
         c = sec(T("sec_set_play"), "s_play")
@@ -1941,6 +2042,12 @@ class App(tk.Tk):
                         command=self.apply_settings).pack(side="left")
         self.var_look = tk.StringVar(value=str(self.lookahead))
         spin(self.field(c, T("f_look"), T("h_look")), self.var_look, 1, 20, 1)
+
+        ctl = self.field(c, T("f_ytmode"), T("h_ytmode"))
+        self.var_ytmode = tk.StringVar(value=CFGS.get("yt_mode", "auto"))
+        for val in YT_MODES:
+            ttk.Radiobutton(ctl, text=T("yt_" + val), variable=self.var_ytmode, value=val,
+                            command=self.apply_settings).pack(anchor="w")
 
         # Legendas e som
         c = sec(T("sec_set_media"), "s_media")
@@ -2416,32 +2523,201 @@ class App(tk.Tk):
         else:
             self.set_status("st_offline", "red")
 
+    # ---------- telas na TV ----------
+    def claim(self, device):
+        """Marca que algo novo vai para esta TV: uma tela atrasada não pode passar por cima."""
+        key = device.cast_info.host
+        self.tv_gens[key] = self.tv_gens.get(key, 0) + 1
+        return self.tv_gens[key]
+
+    def current(self, device, gen):
+        return self.tv_gens.get(device.cast_info.host) == gen
+
+    def screen_files(self, kind):
+        """(vídeo, imagem) da tela 'connected' ou 'disconnected', criados uma vez."""
+        tools = self.get_tools()
+        sub = T("tv_on_sub" if kind == "connected" else "tv_off_sub", app=APP_NAME)
+        title = T("tv_on" if kind == "connected" else "tv_off")
+        return tv_screens.build(tools[0], os.path.join(CFGS["cache"], "screens"), kind, title, sub, APP_NAME)
+
+    def screens_on(self, device):
+        return (tv_screens is not None and CFGS.get("tv_screens", True) and tv_screens.usable(device)
+                and bool(getattr(getattr(device, "socket_client", None), "is_connected", True)))
+
+    def tv_free(self, device):
+        """A TV está parada ou mostrando algo do próprio Livingplay (nunca passa por cima de outro aplicativo)."""
+        app_id = getattr(device, "app_id", None)
+        if app_id in (None, tv_screens.IDLE_APP):
+            return True
+        ours = (tv_screens.DEFAULT_APP, tv_youtube.APP_ID)
+        return getattr(device, "_lp_used", False) is True and app_id in ours
+
+    def _show_screen(self, device, kind, gen):
+        """Coloca a animação na TV. Devolve (imagem final, endereço do vídeo) ou None se não era mais para mostrar."""
+        video, image = self.screen_files(kind)
+        host = device.cast_info.host
+        url = self.server.url_for(video, host)
+        # um download demorado segura a vez: a despedida não espera por ele
+        locked = self.play_lock.acquire(timeout=3 if kind == "disconnected" else -1)
+        try:
+            if not self.current(device, gen):
+                return None
+            mc = device.media_controller
+            mc.play_media(url, "video/mp4", title=APP_NAME)
+            mc.block_until_active(timeout=10)
+            device._lp_used = True
+        finally:
+            if locked:
+                self.play_lock.release()
+        return image, url
+
+    def connected_screen(self, device, auto=False):
+        """Mostra "Conectado" na TV. auto=True (conexão sozinha ao abrir) respeita o que já estiver passando."""
+        if not self.screens_on(device) or self.armed or self.playing:
+            return
+        if auto and not self.tv_free(device):
+            return
+        gen = self.claim(device)
+
+        def work():
+            try:
+                got = self._show_screen(device, "connected", gen)
+                if not got:
+                    return
+                time.sleep(tv_screens.SECONDS["connected"])
+                with self.play_lock:  # a imagem parada continua na TV até você escolher algo
+                    if self.current(device, gen) and not self.closing:
+                        device.media_controller.play_media(self.server.url_for(got[0], device.cast_info.host),
+                                                           "image/png", title=APP_NAME)
+            except Exception:
+                log("tela de conexão: " + traceback.format_exc())
+        self.bg(work)
+
+    def farewell(self, device):
+        """Mostra "Desconectado" e devolve a TV à tela inicial. Demora alguns segundos: chamar fora da tela principal."""
+        gen = self.claim(device)
+        try:
+            if not self.screens_on(device) or not self.tv_free(device):
+                return
+            if self._show_screen(device, "disconnected", gen):
+                time.sleep(tv_screens.SECONDS["disconnected"])
+                if self.current(device, gen):
+                    device.quit_app()
+                    device._lp_used = False
+        except Exception:
+            log("tela de desconexão: " + traceback.format_exc())
+
+    def renew_device(self, name, old):
+        """Um aparelho desconectado não pode ser reaproveitado: prepara outro para a próxima conexão."""
+        try:
+            self.devices[name] = self.direct(old.cast_info.host)
+        except Exception:
+            self.devices.pop(name, None)
+            log(traceback.format_exc())
+
+    def release(self, name, device):
+        """Despede-se da TV e fecha a conexão (fora da tela principal)."""
+        self.farewell(device)
+        try:
+            device.disconnect(timeout=3)
+        except Exception:
+            log(traceback.format_exc())
+        if self.devices.get(name) is device:
+            self.renew_device(name, device)
+        self.ui(self.fill_devices)
+
+    def disconnect_tv(self):
+        old, name = self.chromecast, self.cur_dev
+        if not old:
+            self.msg(T("no_tv"))
+            return
+        if self.target == "cast":
+            self.armed, self.playing, self.yt_follow, self.cast = False, False, None, None
+        self.chromecast, self.cur_dev, self.tv_online = None, "", False
+        self.off_since, self.retry_n, self.gave_up = None, 0, False
+        if self.target == "pc":
+            self.set_status("st_pc", "green")
+        else:
+            self.set_status("st_disconnected", "red")
+        self.msg(T("disconnected_msg", name=name))
+        old._lp_released = True  # fechado: uma nova conexão precisa de um aparelho novo
+        self.fill_devices()
+        self.bg(lambda: self.release(name, old))
+
     # ---------- Chromecast ----------
+    def delete_new(self, paths):
+        """Apaga os vídeos indicados (e os arquivos de controle deles), só entre o que o programa criou.
+        Devolve os que não puderam ser apagados agora (em uso)."""
+        wanted = {os.path.normcase(os.path.abspath(p)) for p in paths}
+        items = []
+        for entry in cache_inventory()["videos"]:
+            media = entry[0]
+            if media.endswith(".json"):
+                try:
+                    with open(media, encoding="utf-8") as f:
+                        media = json.load(f)["path"]
+                except Exception:
+                    continue
+            if os.path.normcase(os.path.abspath(media)) in wanted:
+                items.append(entry)
+        media = [x for x in items if not x[0].endswith(".json")]
+        delete_files(media)
+        left = [x[0] for x in media if os.path.exists(x[0])]
+        stuck = {os.path.normcase(os.path.abspath(p)) for p in left}
+        for path, size, mtime in items:
+            if path.endswith(".json"):
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        owner = os.path.normcase(os.path.abspath(json.load(f)["path"]))
+                    if owner not in stuck:
+                        os.remove(path)
+                except Exception:
+                    log(traceback.format_exc())
+        return left
+
+    def delete_pending(self):
+        """Vídeos que a pessoa mandou excluir ao fechar, mas estavam em uso naquela hora."""
+        pending = self.cfg.pop("delete_pending", None)
+        if isinstance(pending, list):
+            left = self.delete_new([p for p in pending if isinstance(p, str)])
+            if left:
+                self.cfg["delete_pending"] = left
+            with self.cfg_lock:
+                save_cfg(self.cfg)
+
     def prepare(self):
+        self.delete_pending()
         prune()
         update_ytdlp()
         self.get_tools()
         if self.target == "pc" and not self.cast:
             self.cast = self.get_pcdev()
             self.set_status("st_pc", "green")
+        if tv_screens is not None and CFGS.get("tv_screens", True):
+            try:  # deixa as telas da TV prontas, para aparecerem na hora de conectar e de sair
+                self.screen_files("connected")
+                self.screen_files("disconnected")
+            except Exception:
+                log("telas da TV: " + traceback.format_exc())
 
     def get_pcdev(self):
         if not self.pcdev:
             self.get_tools()
             self.pcdev = PCDevice(lambda: f"http://127.0.0.1:{self.remote.port}/pc?k={self.token}")
-            self.pcdev.media_controller.register_status_listener(Watcher(self))
+            self.pcdev.media_controller.register_status_listener(Watcher(self, self.pcdev))
         return self.pcdev
 
     def get_tools(self):
-        if not self.tools:
-            self.msg(T("prep_tools"))
-            self.tools = ensure_tools()
-            self.msg(T("tools_ready"))
-        if not self.server:
-            self.server = FileServer()
-        if not self.remote:
-            self.remote = RemoteServer(self)
-        return self.tools
+        with self.tools_lock:  # várias tarefas pedem ao mesmo tempo: os servidores são abertos uma vez só
+            if not self.tools:
+                self.msg(T("prep_tools"))
+                self.tools = ensure_tools()
+                self.msg(T("tools_ready"))
+            if not self.server:
+                self.server = FileServer()
+            if not self.remote:
+                self.remote = RemoteServer(self)
+            return self.tools
 
     def stop_browser(self):
         if self.browser:
@@ -2470,11 +2746,20 @@ class App(tk.Tk):
             self.msg(T("dep_fail", e=e))
             return False
 
-    def discover(self):
+    def discover(self, how="auto"):
         self.set_status("st_searching", "orange")
-        self.bg(self.discover_work)
+        self.bg(lambda: self.discover_work(how))
 
-    def discover_work(self):
+    def connect_button(self):
+        """Conecta à TV escolhida (ou à última usada); se nenhuma foi encontrada ainda, procura."""
+        names = sorted(self.devices)
+        name = next((n for n in (self.combo.get(), self.cfg.get("last")) if n in names), names[0] if names else "")
+        if name:
+            self.connect(name)
+        else:
+            self.discover(how="user")
+
+    def discover_work(self, how="auto"):
         if not self.ensure_deps():
             self.set_status("st_missing", "red")
             return
@@ -2512,7 +2797,7 @@ class App(tk.Tk):
             return
         want = self.cfg.get("last") if self.cfg.get("last") in names else names[0]
         self.ui(lambda: self.combo.set(want))
-        self.connect(want)
+        self.connect(want, how=how)
 
     def fill_devices(self):
         names = sorted(self.devices)
@@ -2561,7 +2846,7 @@ class App(tk.Tk):
             except Exception:
                 pass
             self.devices[name] = self.direct(host)
-            self.connect(name)
+            self.connect(name, how="again")
         except Exception:
             log(traceback.format_exc())
             self.set_online(False)
@@ -2573,27 +2858,45 @@ class App(tk.Tk):
         save_cfg(self.cfg)
         self.discover()
 
-    def connect(self, name):
+    def connect(self, name, how="user"):
+        """how: "user" (a pessoa escolheu), "auto" (ao procurar a TV) ou "again" (voltando de uma queda)."""
         cast = self.devices.get(name)
         if not cast:
             return
         self.set_status("st_connecting", "orange", name=name)
+        previous, previous_name = self.chromecast, self.cur_dev
         self.cur_dev = name
 
-        def work():
+        def work(cast=cast):
             try:
+                if getattr(cast, "_lp_released", False):
+                    cast = self.devices[name] = self.direct(cast.cast_info.host)
                 cast.wait(timeout=12)
+                same = previous is not None and previous.cast_info.host == cast.cast_info.host
+                switching = how != "again" and previous is not None and not same
+                if same and previous is not cast:
+                    cast._lp_used = getattr(previous, "_lp_used", False)
+                resume = None
+                if switching and self.target == "cast" and self.tracks and (self.armed or self.playing):
+                    resume = (self.idx, int(self.pos))  # a reprodução continua na TV nova
+                    self.armed, self.yt_follow = False, None
                 self.chromecast = cast
                 if self.target == "cast":
                     self.cast = cast
                 if not getattr(cast, "_watcher", None):
-                    cast._watcher = Watcher(self)
+                    cast._watcher = Watcher(self, cast)
                     cast.media_controller.register_status_listener(cast._watcher)
                 self.cfg["last"] = name
                 save_cfg(self.cfg)
                 self.cur_dev = name
                 self.set_online(True)
                 self.ui(self.fill_devices)
+                if switching:
+                    self.bg(lambda: self.release(previous_name, previous))
+                if resume:
+                    self.play_index(resume[0], start=resume[1])
+                elif how != "again" and self.target == "cast" and not (same and how == "auto"):
+                    self.connected_screen(cast, auto=how == "auto")
             except Exception as e:
                 log(traceback.format_exc())
                 if self.target == "cast":
@@ -2627,9 +2930,24 @@ class App(tk.Tk):
         try:
             new, start = load_tracks(url, deno)
         except Exception as e:
-            self.msg(T("bot_help") if BOT in str(e) else T("read_fail", e=str(e)[:200]))
-            return
+            new, start = self.read_failed(url, e), 0
+            if not new:
+                return
         self.add_tracks(new, replace, start)
+
+    def read_failed(self, url, error):
+        """Não deu para ler o link (em geral uma playlist). Se o site recusou, a TV pode abrir a lista sozinha."""
+        kind = yt_guard.classify(error)
+        if kind == "block":
+            self.note_block()
+        lst = yt_guard.list_id(url)
+        if (lst and kind in ("block", "refused", "other") and self.direct_ok()
+                and CFGS.get("yt_mode") != "download"):
+            self.msg(T("list_to_tv"))
+            return [{"id": video_id(url) or "", "title": T("tv_playlist"), "url": url, "list": lst}]
+        hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
+        self.msg(T("bot_help", h=hora) if kind == "block" else T("read_fail", e=str(error)[:200]))
+        return None
 
     def add_files(self):
         paths = filedialog.askopenfilenames(
@@ -2643,7 +2961,6 @@ class App(tk.Tk):
     def add_tracks(self, new, replace=False, start=0, name=""):
         self.get_tools()
         if replace or not self.tracks:
-            self.blocked_until = 0  # ação do usuário: tenta de novo agora
             self.tracks, self.orig, self.idx = list(new), None, 0
             self.queue_name = name
             self.failed.clear()
@@ -2739,6 +3056,8 @@ class App(tk.Tk):
         k = (tkey(t), mkey())
         if k in self.cache and os.path.isfile(self.cache[k]["path"]):
             return self.cache[k]
+        if t.get("list"):  # playlist entregue à TV: não há arquivo
+            return None
         if t.get("path"):
             if not os.path.isfile(t["path"]):
                 return None
@@ -2749,6 +3068,11 @@ class App(tk.Tk):
         if inf:
             self.cache[k] = inf
         return inf
+
+    def note_block(self, refusal=False):
+        """O site recusou: abre (ou mantém) a pausa dos downloads e avisa uma vez só."""
+        if self.pause_dl.refusal() if refusal else self.pause_dl.blocked():
+            self.msg(T("bot_help", h=time.strftime("%H:%M", time.localtime(self.pause_dl.until))))
 
     def get_info(self, t, quiet=False):
         inf = self.offline_info(t)
@@ -2762,7 +3086,7 @@ class App(tk.Tk):
                 self.msg(T("converting"))
             inf = prepare_local(t["path"], self.tools[0])
         else:
-            if time.time() < self.blocked_until:
+            if self.pause_dl.paused():
                 raise Blocked()
             last = {"b": -1}
 
@@ -2773,25 +3097,87 @@ class App(tk.Tk):
             with self.fetch_lock:
                 inf = self.offline_info(t)
                 if not inf:
+                    if self.pause_dl.paused():  # outro download foi bloqueado enquanto este esperava a vez
+                        raise Blocked()
                     try:
                         inf = fetch_video(t["url"], t.get("id"), self.tools[0], self.tools[1],
                                           mkey(), prog,
                                           lambda: self.msg(T("updating_yt")))
+                        self.pause_dl.success()
+                        self.new_downloads.add(inf["path"])
                     except Exception as e:
-                        if BOT in str(e):
-                            self.blocked_until = time.time() + 900
-                            if time.time() > self.block_msg_until:
-                                self.block_msg_until = self.blocked_until
-                                self.msg(T("bot_help"))
+                        kind = yt_guard.classify(e)
+                        if kind == "block":
+                            self.note_block()
                             raise Blocked()
-                        raise
+                        if kind in ("unavailable", "network") or not yt_guard.is_youtube(t.get("url")):
+                            raise
+                        if kind == "refused":
+                            self.note_block(refusal=True)
+                        raise Refused(str(e))
         self.cache[k] = inf
         return inf
 
+    # ---------- pelo YouTube da TV ----------
+    def direct_ok(self):
+        return self.target == "cast" and tv_youtube.available(self.cast)
+
+    def tv_video(self, t):
+        """Código do vídeo que a TV pode tocar sozinha pelo aplicativo do YouTube ('' se não for do YouTube)."""
+        if t.get("path") or not yt_guard.is_youtube(t.get("url")):
+            return ""
+        vid = t.get("id") or video_id(t.get("url")) or ""
+        return vid if re.fullmatch(r"[\w-]{11}", vid) else ""
+
+    def source_for(self, t):
+        """De onde tocar o item: o arquivo no computador (dict) ou None para a TV tocar pelo YouTube dela."""
+        inf = self.offline_info(t)
+        if inf:
+            return inf
+        mode = CFGS.get("yt_mode", "auto")
+        if t.get("list"):
+            if not self.direct_ok():
+                raise RuntimeError(T("list_tv_only"))
+            return None
+        can = self.direct_ok() and mode != "download" and bool(self.tv_video(t))
+        if can and (mode == "direct" or tkey(t) in self.failed):
+            return None
+        try:
+            return self.get_info(t)
+        except (Blocked, Refused):
+            if not can:
+                raise
+            self.msg(T("to_tv_youtube", t=t["title"]))
+            return None
+
+    def play_on_tv_youtube(self, i, t, start):
+        """A TV abre o vídeo no aplicativo do YouTube dela; o computador não baixa nada."""
+        vid, lst = t.get("id") or self.tv_video(t), t.get("list", "")
+        self.cast._lp_used = True
+        tv_youtube.play(self.cast, vid, lst, start)
+        status = self.cast.media_controller.status
+        title = t["title"]
+        if status and not lst and status.content_id == vid and title == t.get("url"):
+            title = t["title"] = status.title or title  # link avulso: o título vem da própria TV
+            self.ui(self.fill_list)
+        self.yt_follow = tv_youtube.Follow(vid, t.get("dur", 0), playlist=bool(lst))
+        self.idx, self.dur, self.cur_title, self.cur_path = i, t.get("dur", 0), title, ""
+        self.armed = True
+        self.now_state = {"title": title, "i": i + 1, "n": len(self.tracks), "extra": "  ·  " + T("via_tv_youtube")}
+        self.ui(lambda i=i: (self.select_row(i), self.render_now()))
+        self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=title) + " · " + T("via_tv_youtube"))
+
     def play_index(self, i, start=0):
         with self.play_lock:
-            offline_only, tried, last_err = False, 0, ""
+            device = self.cast
+            if not device or self.closing:
+                return
+            self.claim(device)
+            self.yt_follow = None
+            offline_only, tried, last_err, in_a_row = False, 0, "", 0
             while 0 <= i < len(self.tracks) and tried < len(self.tracks):
+                if self.cast is not device or self.closing:  # desconectou ou fechou no meio do caminho
+                    return
                 tried += 1
                 t = self.tracks[i]
                 try:
@@ -2803,10 +3189,23 @@ class App(tk.Tk):
                             continue
                     else:
                         self.msg(T("preparing_item", i=i + 1, n=len(self.tracks), t=t["title"]))
-                        info = self.get_info(t)
+                        info = self.source_for(t)
+                    if self.cast is not device or self.closing:
+                        return
+                    if info is None:
+                        try:
+                            self.play_on_tv_youtube(i, t, start)
+                            return
+                        except Exception:
+                            # no modo "sempre pela TV" ainda resta baixar; nos outros o download já foi tentado
+                            if CFGS.get("yt_mode") != "direct" or t.get("list"):
+                                raise
+                            log(traceback.format_exc())
+                            info = self.get_info(t)
                     screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
                     stream = self.server.url_for(screen or info["path"], self.cast.cast_info.host)
                     mc = self.cast.media_controller
+                    device._lp_used = True
                     kw = {"title": info["title"], "current_time": start}
                     ctype = "video/mp4" if screen else info["ctype"]
                     if info.get("thumb") and not screen:
@@ -2850,8 +3249,14 @@ class App(tk.Tk):
                     self.msg(T("play_fail", t=t["title"], e=last_err[:150]))
                     self.failed.add(tkey(t))
                     i += 1
-            if offline_only:
-                hora = time.strftime("%H:%M", time.localtime(self.blocked_until))
+                    in_a_row += 1
+                    # sem rede, ou muitas falhas seguidas: para, em vez de pedir a fila inteira ao site
+                    if yt_guard.classify(e) == "network":
+                        offline_only = True
+                    elif in_a_row >= 5:
+                        break
+            if offline_only and self.pause_dl.paused():
+                hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
                 self.msg(T("stopped_blocked", h=hora))
             else:
                 self.msg(T("stopped_none", e=last_err or T("unknown")))
@@ -2864,10 +3269,12 @@ class App(tk.Tk):
         try:
             if t.get("path"):
                 return mediatools.local_vtt(t["path"], lang, CFGS["cache"], self.tools[0])
-            if t.get("url") and time.time() >= self.blocked_until:
+            if t.get("url") and not self.pause_dl.paused():
                 return mediatools.youtube_vtt(t["url"], t.get("id") or video_id(t["url"]), lang, CFGS["cache"],
                                               common(self.tools[1]))
-        except Exception:
+        except Exception as e:
+            if yt_guard.classify(e) == "block":
+                self.note_block()
             log("legendas:\n" + traceback.format_exc())
         return None
 
@@ -2972,7 +3379,6 @@ class App(tk.Tk):
     def pick(self):
         sel = self.lst.curselection()
         if sel and self.mc():
-            self.blocked_until = 0
             self.bg(lambda: self.play_index(sel[0]))
 
     def pause(self):
@@ -2984,7 +3390,7 @@ class App(tk.Tk):
         m and self.bg(m.play)
 
     def stop(self):
-        self.armed = False
+        self.armed, self.yt_follow = False, None
         m = self.mc()
         m and self.bg(m.stop)
 
@@ -3193,7 +3599,7 @@ class App(tk.Tk):
         self.wait_window(TermsGate(self))
 
     EXPORT_KEYS = ("playlists", "lang", "theme", "size", "mode", "quality", "max_gb", "subs", "norm", "hevc",
-                   "lookahead", "adjust", "target", "fold")
+                   "lookahead", "adjust", "target", "fold", "yt_mode", "tv_screens")
 
     def export_cfg(self):
         path = filedialog.asksaveasfilename(title=T("bk_export"), defaultextension=".json",
@@ -3338,7 +3744,11 @@ class App(tk.Tk):
         if self.var_subs.get() in ("off", "pt", "en"):
             CFGS["subs"] = self.var_subs.get()
         CFGS["norm"], CFGS["hevc"] = bool(self.var_norm.get()), bool(self.var_hevc.get())
-        self.cfg.update(subs=CFGS["subs"], norm=CFGS["norm"], hevc=CFGS["hevc"])
+        if self.var_ytmode.get() in YT_MODES:
+            CFGS["yt_mode"] = self.var_ytmode.get()
+        CFGS["tv_screens"] = bool(self.var_screens.get())
+        self.cfg.update(subs=CFGS["subs"], norm=CFGS["norm"], hevc=CFGS["hevc"], yt_mode=CFGS["yt_mode"],
+                        tv_screens=CFGS["tv_screens"])
         self.cfg.pop("browser", None)  # versões antigas guardavam o navegador dos cookies; não é mais usado
         self.cfg.update(max_gb=CFGS["max_gb"], lookahead=self.lookahead, adjust=self.adjust,
                         mode=CFGS["mode"], cookies_file=bool(CFGS.get("cookies_file")), cache=CFGS["cache"])
@@ -3400,8 +3810,9 @@ class App(tk.Tk):
                     pos = st.adjusted_current_time or pos
             except Exception:
                 pass
-            self.armed = False
+            self.armed, self.yt_follow = False, None
             if old:
+                self.claim(old)
                 try:
                     old.media_controller.stop()
                 except Exception:
@@ -3422,6 +3833,11 @@ class App(tk.Tk):
                 if not was_playing:
                     new.media_controller.pause()
             self.msg(T("sw_to_pc" if value == "pc" else "sw_to_cast"))
+            if value == "pc" and self.chromecast:  # a TV deixa de ser usada: despede-se dela
+                tv = self.chromecast
+                self.bg(lambda: self.farewell(tv))
+            elif value == "cast" and not had:
+                self.connected_screen(new)
         except Exception:
             log(traceback.format_exc())
             self.target, self.cast = old_target, old
@@ -3556,6 +3972,7 @@ class App(tk.Tk):
             self.msg(T("clean_fail", n=len(errs), e=errs[0][:120]))
         self.refresh_usage()
         self.update_dl()
+        self.refresh_files()
 
     def choose_dir(self):
         d = filedialog.askdirectory(initialdir=CFGS["cache"], title=T("choose_dir_t"))
@@ -3591,7 +4008,8 @@ class App(tk.Tk):
     # ---------- sessão e playlists ----------
     @staticmethod
     def compact(tracks):
-        return [{k: t[k] for k in ("id", "title", "url", "path") if t.get(k)} for t in tracks[:300]]
+        return [{k: t[k] for k in ("id", "title", "url", "path", "dur", "list") if t.get(k)}
+                for t in tracks[:PLAYLIST_MAX]]
 
     def save_session(self):
         if not self.tracks:
@@ -3788,7 +4206,9 @@ class App(tk.Tk):
             try:
                 new, _start = load_tracks(url, deno)
             except Exception as e:
-                self.msg(T("bot_help") if BOT in str(e) else T("read_fail", e=str(e)[:200]))
+                if yt_guard.classify(e) == "block":
+                    self.note_block()
+                self.msg(T("read_fail", e=str(e)[:200]))
                 return
             items = self.cfg["playlists"].setdefault(name, [])
             have = {tkey(t) for t in items}
@@ -3931,6 +4351,16 @@ class App(tk.Tk):
                     self.set_online(ok)
                     self.watch_connection(ok)
                 ms = c.media_controller.status
+                if ms and tv_screens and tv_screens.is_screen(getattr(ms, "content_id", None)):
+                    ms = None  # as telas de conexão não contam como reprodução
+                follow = self.yt_follow
+                if follow and tick % 3 == 0:
+                    try:
+                        tv_youtube.skip_ad(c)
+                    except Exception:
+                        log("pular anúncio: " + traceback.format_exc())
+                if follow and tick % 20 == 0 and ms and ms.player_state != "IDLE":
+                    c.media_controller.update_status()  # o app do YouTube avisa pouco: pergunta a posição
                 self.playing = bool(ms and ms.player_state == "PLAYING")
                 if self.playing != self._shown_playing:
                     self._shown_playing = self.playing
@@ -3946,8 +4376,15 @@ class App(tk.Tk):
                     if tick % 2 == 0:
                         self.ui(lambda p=self.pos, d=self.dur_now: self.set_timeline(p, d))
                     lead = max(0.3, self.latency + 0.4 + self.adjust)
-                    if self.armed and self.playing and self.dur_now and self.dur_now - self.pos <= lead:
+                    if (not follow and self.armed and self.playing and self.dur_now
+                            and self.dur_now - self.pos <= lead):
                         self.try_early()
+                if follow and self.armed:
+                    got = follow.update(c.media_controller.status)
+                    if got and follow is self.yt_follow:
+                        self.armed, self.yt_follow = False, None
+                        if got == "finished":
+                            self.advance()
                 if tick % 30 == 0 and self.playing:
                     self.save_session()
             except Exception:
@@ -3958,8 +4395,10 @@ class App(tk.Tk):
         while not self.closing:
             time.sleep(2)
             try:
-                if not self.tools or time.time() < self.blocked_until or not (self.cast or self.bulk):
+                if not self.tools or self.pause_dl.paused() or not (self.cast or self.bulk):
                     continue
+                if not self.bulk and CFGS.get("yt_mode") == "direct" and self.direct_ok():
+                    continue  # tocando direto pela TV: nada a adiantar
                 n = len(self.tracks)
                 if self.bulk:
                     order = list(range(self.idx + 1, n)) + list(range(0, self.idx + 1))
@@ -3968,13 +4407,22 @@ class App(tk.Tk):
                 did = False
                 for j in order:
                     t = self.tracks[j]
-                    if tkey(t) in self.failed or self.offline_info(t):
+                    if tkey(t) in self.failed or t.get("list") or self.offline_info(t):
                         continue
                     did = True
+                    online = not t.get("path")
+                    if online and not self.pause_dl.allow_background():
+                        break  # muitos downloads nesta hora: espera, para o site não bloquear
                     try:
+                        if online:
+                            self.pause_dl.count_background()
                         self.get_info(t, quiet=True)
                     except Blocked:
                         pass
+                    except Refused as e:
+                        self.failed.add(tkey(t))
+                        if not (self.direct_ok() and CFGS.get("yt_mode") != "download"):  # senão a TV toca
+                            self.msg(T("play_fail", t=t["title"], e=str(e)[:120]))
                     except Exception as e:
                         self.failed.add(tkey(t))
                         self.msg(T("play_fail", t=t["title"], e=str(e)[:120]))
@@ -3995,8 +4443,18 @@ class App(tk.Tk):
                 log(traceback.format_exc())
 
     def on_close(self):
-        if self.closing:
+        if self.closing or self._asking:
             return
+        if any(os.path.isfile(p) for p in list(self.new_downloads)):
+            self._asking = True
+            try:
+                self.deiconify()
+                answer = dialogs.choose(self, T("quit_title"), T("quit_ask"), T("quit_delete"), T("quit_keep"))
+            finally:
+                self._asking = False
+            if answer is None:  # fechou a pergunta: continua no programa
+                return
+            self._delete_new = answer
         self.closing = True
         try:
             self.withdraw()  # some na hora; o resto da limpeza acontece sem a pessoa esperar
@@ -4012,10 +4470,39 @@ class App(tk.Tk):
                 self.pcdev.close_window()
         except Exception:
             pass
+        self.armed, self.yt_follow = False, None
+        tv = self.chromecast
+        if self._delete_new and self.cast:  # a TV solta o arquivo antes de ele ser apagado
+            threading.Thread(target=self.cast.media_controller.stop, daemon=True).start()
+        if tv and self.target == "cast" and self.screens_on(tv):
+            # a janela já sumiu; o programa só termina depois de a TV mostrar "Desconectado" (no máximo 15 s)
+            th = threading.Thread(target=lambda: self.farewell(tv), daemon=True)
+            th.start()
+            self._finish_close(th, time.time() + 15)
+        else:
+            self._finish_close(None, 0)
+
+    def _finish_close(self, waiting, deadline):
+        if waiting and waiting.is_alive() and time.time() < deadline:
+            self.after(100, lambda: self._finish_close(waiting, deadline))
+            return
         if self.browser:  # a busca de TVs às vezes demora a parar: espera no máximo 2 s
             th = threading.Thread(target=lambda: self.browser.stop_discovery(), daemon=True)
             th.start()
             th.join(2)
+        if self._delete_new:
+            try:
+                left = []
+                for _ in range(6):
+                    left = self.delete_new(self.new_downloads)
+                    if not left:
+                        break
+                    time.sleep(0.5)
+                if left:  # ainda em uso: apaga na próxima abertura
+                    self.cfg["delete_pending"] = left
+                    save_cfg(self.cfg)
+            except Exception:
+                log(traceback.format_exc())
         self.destroy()
 
 

@@ -8,6 +8,16 @@ Player e cache local para reproduzir mídia na **TV (aparelhos compatíveis com 
 
 > Chromecast, Google e YouTube são marcas de seus respectivos titulares. Este programa é independente e **não é afiliado, patrocinado nem endossado** por eles.
 
+<p align="center"><img src="docs/tela-principal.png" width="560" alt="Tela principal do Livingplay, em passos numerados"></p>
+
+## Como usar em 3 passos
+
+1. **Conecte sua TV:** escolha o aparelho e clique em **Conectar**. A TV mostra “Conectado”.
+2. **Escolha o que assistir:** cole o link de um vídeo ou playlist e clique em **Tocar agora**.
+3. **Controle a reprodução:** pause, pule, ajuste o volume. A fila fica logo abaixo.
+
+Celular, tutorial, atalhos, idioma e avisos ficam no **☰ Menu**.
+
 ## Para que serve
 
 Você cola um link ou escolhe arquivos do computador e aperta play. O Livingplay guarda uma cópia no seu computador, numa pasta com limite de espaço, e toca na TV ou numa janela própria no PC. O que já está guardado toca de novo na hora, mesmo com internet ruim.
@@ -16,7 +26,8 @@ Você cola um link ou escolhe arquivos do computador e aperta play. O Livingplay
 
 - O Livingplay foi feito para **uso pessoal e doméstico**. Use **apenas conteúdo que você tem direito de reproduzir e salvar** (seu, de domínio público, licenciado ou autorizado pelo titular).
 - **Você é o único responsável** pelo que baixa, guarda e reproduz. Muitos sites, **inclusive o YouTube, não permitem baixar conteúdo fora dos recursos que eles oferecem**; usar o programa pode contrariar esses termos e levar à suspensão da sua conta.
-- O programa **não tenta contornar bloqueios, proteções técnicas ou limites** dos sites. Contribuições com esse objetivo não são aceitas.
+- O programa **não tenta contornar bloqueios, proteções técnicas ou limites** dos sites: não disfarça pedidos nem troca seu IP. Contribuições com esse objetivo não são aceitas.
+- **Anúncios:** quando a TV toca pelo YouTube dela, o Livingplay pede automaticamente o “Pular anúncio”, que a TV só aceita depois dos segundos obrigatórios. Não bloqueia anúncios. Automatizar esse botão **também pode contrariar os termos do YouTube**.
 - **Versões modificadas:** o código é aberto e qualquer pessoa pode modificá-lo. Os avisos deste repositório valem para a versão original publicada pelo autor. **Quem modificar, redistribuir ou usar o programa para outras finalidades é o único responsável pela própria versão e pelo uso que fizer dela.** Veja `DISCLAIMER.md`.
 - Este repositório **não contém nem distribui** vídeos, músicas ou outro conteúdo de terceiros. Nada aqui é aconselhamento jurídico.
 
@@ -25,7 +36,11 @@ Leia também: `TERMS_OF_USE.md` · `DISCLAIMER.md` · `PRIVACY_POLICY.md` · `SE
 ## O que faz
 
 - **Reproduzir:** TV (Chromecast) ou janela própria no computador (usa o Microsoft Edge ou o Google Chrome já instalados). Fila, repetir, aleatório, timer, retomar a última sessão.
-- **Playlists:** quantas quiser; salvar a fila atual como playlist com um clique.
+- **Playlists:** quantas quiser (até 2.000 itens cada); salvar a fila atual como playlist com um clique.
+- **Se o YouTube recusar o download**, no Chromecast a própria TV toca o vídeo pelo aplicativo do YouTube dela (pode ter anúncios).
+- **Telas “Conectado” e “Desconectado”** animadas na TV, com botões **Conectar** e **Desconectar** sempre à mão.
+- **Pula o anúncio** assim que o YouTube da TV permitir (somente enquanto o programa está aberto).
+- **Excluir vídeos baixados** na tela principal e, ao fechar, a pergunta: excluir os baixados agora ou manter.
 - **Arquivados:** lista tudo o que já está no computador, com busca, ordenação (recentes, nome, tamanho), tocar sem internet, renomear, excluir um, vários ou todos, e abrir a pasta.
 - **Arquivos com nome legível:** downloads novos ficam como `Título do vídeo [código].mp4`. O código no fim evita baixar de novo o que já existe.
 - **Espaço sob controle:** limite de tamanho da pasta, avisos em 50/75/90/100 % e limpeza manual. O programa nunca apaga arquivos que não criou.
@@ -64,13 +79,15 @@ Por padrão **nenhum cookie é usado**. Em **Ajustes → Avançado** dá para at
 
 ## Limitações
 
-- Sites mudam e podem bloquear downloads. O programa não tenta contornar isso: mostra um aviso e tenta de novo mais tarde. Atualizar o yt-dlp às vezes resolve (o programa faz isso no máximo 1 vez por dia).
+- Sites mudam e podem bloquear downloads. O programa não disfarça pedidos nem troca seu IP: ele pausa os downloads e, no Chromecast, passa a tocar pelo YouTube da própria TV (recurso oficial do aparelho). Atualizar o yt-dlp às vezes resolve (o programa faz isso no máximo 1 vez por dia).
+- Tocar pelo YouTube da TV usa um serviço não documentado do YouTube (biblioteca `casttube`) e pode parar de funcionar se ele mudar. Não vale para o modo Computador, e as opções de qualidade, legendas e volume do Livingplay não se aplicam.
 - O controle pelo celular usa HTTP sem criptografia na sua rede: use só em rede doméstica confiável (`SECURITY.md`).
+- Anúncios que o YouTube não deixa pular passam inteiros. O pulo automático depende de a TV aceitar o pedido e **ainda não foi confirmado em um aparelho real**.
 - As teclas de mídia do teclado (play/pausa/próximo) não chegam ao programa no Windows; use os atalhos da lista (F1).
 
 ## O que foi testado
 
-Testes automatizados (pasta `tests/`, 16 roteiros) em **Linux com tela virtual, Chromecast simulado** e Chromium para a janela do modo Computador e a página do celular, nos dois modos de janela (barra própria e barra padrão). **Não foi testado em Windows real, com Chromecast real nem com acesso real a sites de vídeo.** Varredura de vulnerabilidades das dependências (`pip-audit`, em 2026-11-18): nenhuma conhecida.
+Testes automatizados (pasta `tests/`, 20 roteiros). Até a versão 3.2.0 rodaram em **Linux com tela virtual, Chromecast simulado** e Chromium para a janela do modo Computador e a página do celular, nos dois modos de janela (barra própria e barra padrão). Da versão 3.3.0 em diante, a maior parte rodou em Windows 10 com TV simulada (incluindo `yt22`, `tv23` e `ui24`), e um download e a leitura de playlists foram conferidos no site real. Parte dos roteiros antigos depende de Linux ou Playwright e não roda por completo no Windows. **As funções novas da TV (telas, tocar pelo YouTube da TV e pular anúncio) não têm confirmação registrada em Chromecast real.** Varredura de vulnerabilidades das dependências (`pip-audit`, em 2026-11-30): nenhuma conhecida.
 
 ## Licenças
 
@@ -99,13 +116,18 @@ Paste a link or pick files from your computer and press play. Livingplay keeps a
 
 - Livingplay is made for **personal and home use**. Use **only content you have the right to play and save**.
 - **You alone are responsible** for what you download, keep and play. Many sites, **including YouTube, do not allow downloading content outside the features they offer**; using the program may go against those terms and lead to account suspension.
-- The program **does not try to circumvent blocks, technical protections or limits** of any site. Contributions with that goal are not accepted.
+- The program **does not try to circumvent blocks, technical protections or limits** of any site: it does not disguise requests or change your IP. Contributions with that goal are not accepted.
+- **Ads:** when the TV plays through its own YouTube app, Livingplay automatically sends “Skip ad”, which the TV only accepts after the mandatory seconds. It does not block ads. Automating that button **may also go against YouTube's terms**.
 - **Modified versions:** the code is open and anyone may modify it. The notices in this repository apply to the original version published by the author. **Whoever modifies, redistributes or uses the program for other purposes is solely responsible for their own version and for how it is used.** See `DISCLAIMER.md`.
 - This repository contains no third-party content. Nothing here is legal advice.
 
+### Three steps
+
+1. **Connect your TV** and click **Connect**. 2. **Paste** a video or playlist link and click **Play now**. 3. **Control** playback; the queue is right below. Phone remote, tutorial, shortcuts, language and notices are in the **☰ Menu**.
+
 ### Features
 
-TV or on-computer playback; queue, repeat, shuffle, sleep timer, resume; unlimited playlists; **Archived** tab (search, sort, offline play, rename, delete one/many/all, open folder); readable file names (`Video title [id].mp4`); folder size limit with 50/75/90/100 % warnings (never deletes files it did not create); subtitles, even volume, optional H.265; cover screen for audio; phone remote (QR code, local network only, access code you can renew); **keyboard shortcuts everywhere** (F1 lists them); settings backup; Portuguese/English, light/dark theme, built-in tutorial.
+TV or on-computer playback; queue, repeat, shuffle, sleep timer, resume; unlimited playlists (up to 2,000 items each); playback through the TV's YouTube app when downloads are refused; animated "Connected"/"Disconnected" TV screens; automatic "Skip ad" once the TV allows it; delete downloaded videos from the main screen, with a keep-or-delete question on exit; **Archived** tab (search, sort, offline play, rename, delete one/many/all, open folder); readable file names (`Video title [id].mp4`); folder size limit with 50/75/90/100 % warnings (never deletes files it did not create); subtitles, even volume, optional H.265; cover screen for audio; phone remote (QR code, local network only, access code you can renew); **keyboard shortcuts everywhere** (F1 lists them); settings backup; Portuguese/English, light/dark theme, built-in tutorial.
 
 ### Install (Windows)
 
@@ -117,11 +139,11 @@ See [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md) (English summary at the end
 
 ### Limitations
 
-Sites change and may block downloads; the program does not work around blocks. The phone remote uses unencrypted HTTP on your network (`SECURITY.md`). Keyboard media keys do not reach the program on Windows.
+Ads the TV does not let you skip play in full, and the automatic skip has not been confirmed on real hardware. Sites change and may block downloads; the program does not disguise requests or change your IP. It pauses downloads and, on the Chromecast, lets the TV play the video through its own YouTube app (ads may appear; relies on an undocumented YouTube service). The phone remote uses unencrypted HTTP on your network (`SECURITY.md`). Keyboard media keys do not reach the program on Windows.
 
 ### What was tested
 
-Automated tests (`tests/`) on **Linux with a virtual display, a simulated Chromecast** and Chromium, in both window modes. **Not tested on real Windows, a real Chromecast or real video sites.** Dependency scan (`pip-audit`, 2026-11-18): no known vulnerabilities.
+20 test scripts in `tests/`. Up to 3.2.0 they ran on Linux with a virtual display and a simulated Chromecast; from 3.3.0 most ran on Windows 10 with a simulated TV, and a download and playlist reading were checked against the real site. Some older scripts need Linux or Playwright. **The new TV features have no recorded confirmation on a real Chromecast.** Dependency scan (`pip-audit`, 2026-11-30): no known vulnerabilities.
 
 ### Licenses
 

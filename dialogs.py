@@ -11,25 +11,31 @@ import winframe
 
 class _Ask(tk.Toplevel):
     def __init__(self, app, title, text, entry=None, yes=None, no=None, danger=False, default_no=False,
-                 only_ok=False):
+                 only_ok=False, choice=False):
         p = app.pal
         super().__init__(app, bg=p["bg"])
         self.result = None
+        self.choice = choice  # escolha entre duas ações: fechar a janela ou Esc é desistir (None)
         self.title(title)
         self.transient(app)
         self.resizable(False, False)
         fl = winframe.begin(self, app, title, controls=("close",), close=self._cancel)
-        W = px(460)
+        W = max(px(460), font(0).measure(no) + px(110)) if choice else px(460)
         pad = px(26)
         self.entry = None
         nav = tk.Frame(self, bg=p["bg"])
         nav.pack(side="bottom", fill="x", padx=pad, pady=px(18))
         accent = "Accent.TButton"
         self.b_yes = Btn(nav, text=yes or T("dlg_ok"), style=accent, command=self._ok)
-        self.b_yes.pack(side="right")
-        if not only_ok:
-            self.b_no = Btn(nav, text=no or T("dlg_cancel"), command=self._cancel)
-            self.b_no.pack(side="right", padx=(0, px(8)))
+        if choice:  # textos longos: um botão embaixo do outro
+            self.b_yes.pack(side="top", fill="x")
+            self.b_no = Btn(nav, text=no, command=self._no)
+            self.b_no.pack(side="top", fill="x", pady=(px(8), 0))
+        else:
+            self.b_yes.pack(side="right")
+            if not only_ok:
+                self.b_no = Btn(nav, text=no or T("dlg_cancel"), command=self._cancel)
+                self.b_no.pack(side="right", padx=(0, px(8)))
         if text:
             tk.Label(self, text=text, bg=p["bg"], fg=p["text"], font=font(0), wraplength=W - 2 * pad,
                      justify="left", anchor="w").pack(anchor="w", padx=pad, pady=(px(24), px(4)), fill="x")
@@ -39,7 +45,7 @@ class _Ask(tk.Toplevel):
             self.entry.pack(fill="x", padx=pad, pady=(px(8), 0))
             self.entry.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self._cancel())
-        if entry is None:  # Enter confirma, exceto quando o padrão é "Não"
+        if entry is None and not choice:  # Enter confirma, exceto quando o padrão é "Não"
             self.bind("<Return>", lambda e: self._cancel() if default_no and not only_ok else self._ok())
         self.protocol("WM_DELETE_WINDOW", self._cancel)
         self._first = self.entry or (self.b_no if default_no and not only_ok else self.b_yes)
@@ -58,8 +64,12 @@ class _Ask(tk.Toplevel):
         self.result = self.var.get() if self.entry is not None else True
         self.destroy()
 
+    def _no(self):
+        self.result = False
+        self.destroy()
+
     def _cancel(self):
-        self.result = None if self.entry is not None else False
+        self.result = None if self.entry is not None or self.choice else False
         self.destroy()
 
 
@@ -73,6 +83,11 @@ def confirm(app, title, text, yes=None, no=None, default_no=False):
     """Pergunta Sim/Não. Devolve True ou False."""
     return bool(_run(app, title=title, text=text, yes=yes or T("dlg_yes"), no=no or T("dlg_no"),
                      default_no=default_no))
+
+
+def choose(app, title, text, first, second):
+    """Duas ações. Devolve True (a primeira), False (a segunda) ou None se a pessoa desistir."""
+    return _run(app, title=title, text=text, yes=first, no=second, default_no=True, choice=True)
 
 
 def ask_text(app, title, prompt, initial=""):

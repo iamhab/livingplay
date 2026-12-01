@@ -32,10 +32,10 @@ def steps():
     onmain(lambda: app.geometry("900x700")); time.sleep(.8)
     ok("tema padrão é Claro", onmain(lambda: app.theme)=="Claro")
     ok("idioma inicial PT", onmain(lambda: cp.LANG["v"])=="pt" and "Reproduzir" in onmain(lambda: app.target_sw.__class__.__name__ and "Reproduzir em"))
-    click(app.lang_sw); time.sleep(1.5)
-    ok("clique no interruptor troca para EN na hora", onmain(lambda: cp.LANG["v"])=="en", onmain(lambda: cp.LANG["v"]))
+    onmain(lambda: app.build_menu() and app.apply_language("en")); time.sleep(1.5)
+    ok("idioma pelo Menu troca para EN na hora", onmain(lambda: cp.LANG["v"])=="en", onmain(lambda: cp.LANG["v"]))
     ok("idioma EN salvo no arquivo", json.load(open(os.environ["HOME"]+"/.livingplay.json")).get("lang")=="en")
-    snap("p9_en"); click(app.lang_sw); time.sleep(1.5)
+    snap("p9_en"); onmain(lambda: app.apply_language("pt")); time.sleep(1.5)
     ok("clique de novo volta para PT", onmain(lambda: cp.LANG["v"])=="pt")
     time.sleep(1.0)
     def texts():
