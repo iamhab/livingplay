@@ -22,7 +22,7 @@ RES = []
 def program():
     import livingplay as cp
     assert os.path.normcase(cp.HOME) not in _isolate.REAL_HOMES
-    cp.update_ytdlp = lambda *a: False  # sem rede e sem mexer no ambiente
+    cp.update_ytdlp=lambda *a, **k: False  # sem rede e sem mexer no ambiente
     cp.App.discover = lambda s, how="auto": None
     cp.CFGS["cache"] = os.path.join(S, "vazio")
     cp.CFGS["max_gb"] = 1000.0

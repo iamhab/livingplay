@@ -7,7 +7,7 @@ open(os.environ["HOME"]+"/.livingplay.json","w").write('{"terms_ok":2}')
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg; ff=imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp
-cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None
+cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None
 app=cp.App(); R=[]
 T=["Maiara & Maraisa - Medo Bobo (Ao Vivo em Goiânia)","Marília Mendonça - Graveto (Todos Os Cantos - Ao Vivo)"]
 app.tracks=[{"title":t,"id":str(i),"url":"u"+str(i)} for i,t in enumerate(T)]

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Livingplay - player e cache local para mídia na TV (compatível com Chromecast) ou no computador, com fila, linha do tempo e controle pelo celular."""
 import contextlib
-import hashlib, hmac, json, os, queue, random, re, secrets, subprocess, sys, threading, time, traceback, urllib.parse
+import hashlib, hmac, json, os, queue, random, re, secrets, stat, subprocess, sys, threading, time, traceback, urllib.parse
 # Versão instalada: o Python vem junto com o programa; diz ao Tk onde ficam as suas bibliotecas.
 _RT = os.path.dirname(os.path.abspath(sys.executable))
 for _n, _d in (("TCL_LIBRARY", "tcl8.6"), ("TK_LIBRARY", "tk8.6")):
@@ -776,6 +776,15 @@ def folders_stamp():
     return tuple(out)
 
 
+def file_size(path):
+    """Tamanho de um arquivo comum; -1 se não existe (pode ter sido apagado neste instante)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return -1
+    return st.st_size if stat.S_ISREG(st.st_mode) else -1
+
+
 def _cached(vid, mode):
     """Acha um item JÁ BAIXADO, sem pedir nada ao site: mesmo modo, outra qualidade de vídeo, arquivo solto
     (sem o .json) ou a pasta da versão antiga. Para vídeo aceita qualquer qualidade que já esteja na pasta."""
@@ -802,7 +811,7 @@ def _cached(vid, mode):
         found = []
         for n, ext in loose.get(vid, ()):
             p = os.path.join(d, n)
-            if ext in exts and os.path.isfile(p) and os.path.getsize(p) > 1024:
+            if ext in exts and file_size(p) > 1024:
                 found.append((exts.index(ext), p))
         if found:
             p = sorted(found)[0][1]
@@ -3250,8 +3259,8 @@ class App(tk.Tk):
         total = 0
         for t in self.tracks:
             inf = self.offline_info(t)
-            if inf and os.path.isfile(inf["path"]):
-                total += os.path.getsize(inf["path"])
+            if inf:
+                total += max(0, file_size(inf["path"]))
         flush_registrations()
         self._queue_bytes = (sig, time.time(), total)
         return total > limit

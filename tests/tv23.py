@@ -13,7 +13,7 @@ ff = imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp
 import tv_screens
 
-cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp = lambda *a: False; cp.App.discover = lambda s: None
+cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp=lambda *a, **k: False; cp.App.discover = lambda s: None
 cp.lan_ip = lambda *a: "127.0.0.1"
 RES, LOG = [], []
 

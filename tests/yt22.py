@@ -14,7 +14,7 @@ import livingplay as cp
 import yt_guard, tv_youtube
 from i18n import T
 
-cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp = lambda *a: False; cp.App.discover = lambda s: None
+cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp=lambda *a, **k: False; cp.App.discover = lambda s: None
 cp.CFGS["tv_screens"] = False
 RES = []
 

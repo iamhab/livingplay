@@ -13,7 +13,7 @@ import terms
 from app_info import TERMS_VERSION
 
 cp.CFGS["cache"] = os.path.join(S, "videos")
-cp.ensure_tools = lambda: ("ffmpeg", "deno"); cp.update_ytdlp = lambda *a: False; cp.App.discover = lambda s, how="auto": None
+cp.ensure_tools = lambda: ("ffmpeg", "deno"); cp.update_ytdlp=lambda *a, **k: False; cp.App.discover = lambda s, how="auto": None
 RES = []
 
 

@@ -11,7 +11,7 @@ json.dump({"lang":"pt","terms_ok":2,"max_gb":"abc","adjust":"nan","lookahead":"x
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg; ff=imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp, dialogs
-cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None
+cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None
 R=[]
 def ok(n,c,x=""): R.append(bool(c)); print(("OK     " if c else "FALHOU ")+n,x,flush=True)
 app=cp.App()
