@@ -217,6 +217,59 @@ for seed in range(SEEDS):
     bad_prune += results[0] != results[1]
     cp.CFGS["max_gb"] = 3.0
 
+# 6. com links simbólicos (para fora, para dentro, quebrados): mesmo inventário, mesma limpeza, nada de fora some
+OUT = os.path.join(S, "fora")
+
+
+def add_links(seed):
+    rnd = random.Random(seed * 7 + 1)
+    shutil.rmtree(OUT, ignore_errors=True)
+    put(os.path.join(OUT, "alvo.mp4"), 3000, 5)
+    control(os.path.join(OUT, "alvo.json"), {"path": os.path.join(C, "ligado [aaaaaaaaaaa].mp4"), "ctype": "video/mp4"}, 5)
+    os.makedirs(os.path.join(OUT, "vis"), exist_ok=True)
+    put(os.path.join(OUT, "vis", "d" * 16 + ".mp4"), 3000, 5)
+    inside = [p for p in tree() if p.startswith(C + os.sep)]
+    targets = [os.path.join(OUT, "alvo.mp4"), os.path.join(OUT, "alvo.json"), os.path.join(OUT, "nao existe")]
+    targets += rnd.sample(inside, min(2, len(inside)))
+    names = ["ligado [aaaaaaaaaaa].mp4", "bbbbbbbbbbb.mp4", "ccccccccccc.video.json", "local_0123456789ab.mp4",
+             "ddddddddddd.mp4.part"]
+    for n in rnd.sample(names, 3):
+        p = os.path.join(C, n)
+        if not os.path.lexists(p):
+            os.symlink(rnd.choice(targets), p)
+    control(os.path.join(C, "aaaaaaaaaaa.video.json"), {"path": os.path.join(C, "ligado [aaaaaaaaaaa].mp4"),
+                                                        "ctype": "video/mp4"}, 9)
+    if not os.path.lexists(os.path.join(C, "visuals")):
+        os.symlink(os.path.join(OUT, "vis"), os.path.join(C, "visuals"))
+
+
+def listing():
+    return sorted(os.path.join(b, n) for d in (C, OUT) for b, ds, ns in os.walk(d) for n in ds + ns)
+
+
+try:
+    os.symlink("x", os.path.join(S, "teste_link"))
+    LINKS = True
+except OSError:
+    LINKS = False
+if LINKS:
+    bad_links = 0
+    for seed in range(SEEDS):
+        results = []
+        for mod in (ref, cp):
+            build(seed)
+            add_links(seed)
+            reset()
+            inv = inventory(mod)
+            cp.CFGS["max_gb"] = 1e-9
+            mod.prune()
+            results.append((inv, listing()))
+        bad_links += results[0] != results[1] or not os.path.isfile(os.path.join(OUT, "alvo.mp4"))
+    cp.CFGS["max_gb"] = 3.0
+    ok("com links simbólicos: inventário e limpeza iguais, nada de fora apagado", not bad_links, bad_links)
+else:
+    print("PULADO links simbólicos (sem privilégio)")
+
 ok(f"consultas iguais às do 3.5.1 ({lookups} em {SEEDS} pastas)", not bad_lookup, first[:2])
 ok("inventário igual", not bad_inv, bad_inv)
 ok("registro dos arquivos soltos igual", not bad_state, bad_state)

@@ -274,6 +274,33 @@ def unsafe_dir(d):
     return False
 
 
+REPARSE = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT (Windows): atalho especial do sistema de arquivos
+
+
+def _scan(d):
+    """{nome: entrada} da pasta, numa passada só."""
+    with os.scandir(d) as it:
+        return {e.name: e for e in it}
+
+
+def _own_file(path, entry, real, fresh=False):
+    """Dados do arquivo se ele é um arquivo comum que está mesmo na pasta `real` (nunca um link); senão None.
+    `entry` é o que a listagem da pasta já sabe; sem ela, ou em caso especial, confere pelo caminho."""
+    try:
+        if entry is not None:
+            if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                return None
+            st = entry.stat(follow_symlinks=False)
+            if not getattr(st, "st_file_attributes", 0) & REPARSE:
+                # no Windows a listagem pode atrasar a data de um arquivo ainda sendo escrito
+                return os.stat(path) if fresh and os.name == "nt" else st
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.dirname(os.path.realpath(path)) != real:
+            return None
+        return os.stat(path)
+    except OSError:
+        return None
+
+
 def cache_inventory():
     """Lista SÓ o que este programa criou na pasta de vídeos (nunca toca em outros arquivos).
     Devolve {"videos": [...], "temp": [...]}, cada item = (caminho, tamanho, data)."""
@@ -287,28 +314,28 @@ def cache_inventory():
 
     def add(kind, name):
         p = os.path.join(d, name)
-        if p in seen or os.path.islink(p) or not os.path.isfile(p) or os.path.dirname(os.path.realpath(p)) != real:
+        if p in seen:
             return
-        seen.add(p)
-        st = os.stat(p)
-        inv[kind].append((p, st.st_size, st.st_mtime))
+        st = _own_file(p, entries.get(name), real, fresh=kind == "temp")
+        if st:
+            seen.add(p)
+            inv[kind].append((p, st.st_size, st.st_mtime))
     try:
-        names = os.listdir(d)
+        entries = _scan(d)
     except OSError:
         return inv
-    for n in names:
+    for n, e in entries.items():
         m = JSON_RE.match(n)
         if not m:
             continue
         try:
-            with open(os.path.join(d, n), encoding="utf-8") as f:
-                data = json.load(f)
+            data = read_control(os.path.join(d, n), e.stat())
             media = os.path.basename(data["path"])
             if not (isinstance(data.get("ctype"), str) and media and not media.startswith(".")):
                 continue  # não é um arquivo de controle deste programa: não mexe
         except Exception:
             continue
-        if not data.get("local") and media in names:
+        if not data.get("local") and media in entries:
             add("videos", media)
             add("videos", n)
         else:
@@ -317,17 +344,19 @@ def cache_inventory():
     if os.path.isdir(vd) and not os.path.islink(vd):
         rv = os.path.realpath(vd)
         try:
-            vnames = os.listdir(vd)
+            ventries = _scan(vd)
         except OSError:
-            vnames = []
-        for n in vnames:
+            ventries = {}
+        for n, e in ventries.items():
             m = VIS_RE.match(n)
+            if not m:
+                continue
             p = os.path.join(vd, n)
-            if m and not os.path.islink(p) and os.path.isfile(p) and os.path.dirname(os.path.realpath(p)) == rv:
-                st = os.stat(p)
+            st = _own_file(p, e, rv, fresh=bool(m.group(1)))
+            if st:
                 inv["temp" if m.group(1) else "videos"].append((p, st.st_size, st.st_mtime))
-    for n in names:
-        if n in ("",) or os.path.join(d, n) in seen:
+    for n in entries:
+        if os.path.join(d, n) in seen:
             continue
         if LOCAL_RE.match(n) or ((YT_RE.match(n) or NAMED_RE.match(n))
                                  and (n.endswith((".part", ".ytdl")) or re.search(r"\.f\d+\.", n))):
@@ -393,8 +422,7 @@ def downloaded_files():
             if not m:
                 continue
             try:
-                with open(os.path.join(d, n), encoding="utf-8") as f:
-                    j = json.load(f)
+                j = read_control(os.path.join(d, n))
                 if j.get("local") or not isinstance(j.get("ctype"), str):
                     continue
                 p = j["path"]
