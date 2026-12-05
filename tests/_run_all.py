@@ -13,7 +13,6 @@ KNOWN = {  # limitações já conhecidas: continuam contando como falha, mas fic
     "pc10.py": "usa /usr/bin/python3, curl e Playwright",
     "remote12.py": "usa /usr/bin/python3 e Playwright",
     "stress13.py": "lê /proc (só Linux)",
-    "test_cache.py": "cria link simbólico (exige privilégio no Windows)",
 }
 
 

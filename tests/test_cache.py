@@ -21,19 +21,23 @@ orph=os.path.join(C,"ddddddddddd.video.json"); json.dump({"path":C+"/ddddddddddd
 # ARQUIVOS DO USUÁRIO (nunca podem ser tocados)
 mine=[w("contrato.pdf"),w("foto casamento.jpg"),w("ferias.mp4"),w("Aula_YouTube_final.mp4"),w("notas.json"),w("video.mp4"),w("aaaaaaaaaaa.docx"),w("tese.video.json")]
 os.makedirs(C+"/sub"); mine.append(w("sub/aaaaaaaaaaa.mp4"))
-outside=os.path.join(H,"fora.txt"); open(outside,"w").write("x"); os.symlink(outside,C+"/eeeeeeeeeee.mp4")
+outside=os.path.join(H,"fora.txt"); open(outside,"w").write("x")
+try:
+    os.symlink(outside,C+"/eeeeeeeeeee.mp4"); LINK=True
+except OSError:  # Windows sem o privilégio de criar links: o resto do roteiro continua valendo
+    LINK=False; print("PULADO verificações de link simbólico (sem privilégio)")
 inv=cp.cache_inventory()
 names=lambda k:sorted(os.path.basename(x[0]) for x in inv[k])
 ok("vídeos = só os com arquivo de controle do programa", names("videos")==sorted(["aaaaaaaaaaa.mp4","aaaaaaaaaaa.video.json","bbbbbbbbbbb.mp4","bbbbbbbbbbb.video.json"]), names("videos"))
 ok("cache = parciais, fragmentos, convertidos e sobras", names("temp")==sorted(["aaaaaaaaaaa.f137.mp4","ccccccccccc.mp4.part","local_0123456789ab.mp4","local_0123456789ab.mp4.part.mp4","ddddddddddd.video.json"]), names("temp"))
 ok("arquivos do usuário não aparecem no inventário", not any(m in [x[0] for k in ("videos","temp") for x in inv[k]] for m in mine))
-ok("symlink ignorado", "eeeeeeeeeee.mp4" not in names("videos")+names("temp"))
+LINK and ok("symlink ignorado", "eeeeeeeeeee.mp4" not in names("videos")+names("temp"))
 n,sz,k,e=cp.delete_files(inv["temp"])
 ok("limpar cache apaga só o cache", n==5 and os.path.exists(a1) and os.path.exists(b1) and not os.path.exists(C+"/ccccccccccc.mp4.part"))
 ok("arquivos do usuário intactos após limpar cache", all(os.path.exists(m) for m in mine) and os.path.exists(outside))
 inv=cp.cache_inventory(); n,sz,k,e=cp.delete_files(inv["videos"],keep=[a1])
 ok("excluir vídeos mantém o que está em uso", k==1 and os.path.exists(a1) and not os.path.exists(b1) and not os.path.exists(bj))
-ok("arquivos do usuário intactos após excluir vídeos", all(os.path.exists(m) for m in mine) and os.path.islink(C+"/eeeeeeeeeee.mp4") and os.path.exists(outside))
+ok("arquivos do usuário intactos após excluir vídeos", all(os.path.exists(m) for m in mine) and (not LINK or os.path.islink(C+"/eeeeeeeeeee.mp4")) and os.path.exists(outside))
 # prune por limite: só mexe em vídeos do programa
 shutil.rmtree(C); os.makedirs(C)
 docs=[w("relatorio.docx",3*10**6),w("album.zip",3*10**6)]
