@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Bloqueios do YouTube: reconhecer o erro, pausar os downloads, tocar pelo YouTube da TV e acompanhar o fim."""
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, tempfile
 
 S = tempfile.mkdtemp(prefix="tv_")

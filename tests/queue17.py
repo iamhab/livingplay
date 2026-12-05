@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, tempfile
 D=tempfile.mkdtemp(prefix="tv_"); os.environ["CP_DPI"]="120"; os.environ["HOME"]=D+"/h"; os.makedirs(os.environ["HOME"],exist_ok=True)
 json.dump({"lang":"pt","terms_ok":2,"screen":"aurora"},open(os.environ["HOME"]+"/.livingplay.json","w"))

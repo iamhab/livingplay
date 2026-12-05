@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, shutil, subprocess, urllib.request, urllib.error
 import tempfile; S=tempfile.mkdtemp(prefix="tv_")
 H=f"{S}/hf2"; shutil.rmtree(H,ignore_errors=True); os.makedirs(H)

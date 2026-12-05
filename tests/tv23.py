@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Telas "Conectado" e "Desconectado" na TV, com uma TV simulada."""
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, tempfile, urllib.request
 
 S = tempfile.mkdtemp(prefix="tv_")
