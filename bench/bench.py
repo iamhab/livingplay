@@ -510,6 +510,9 @@ if __name__ == "__main__":
     finally:
         with open(os.path.join(outdir, f"med-{group.replace(':', '-')}.json"), "w", encoding="utf-8") as f:
             json.dump(RES, f, ensure_ascii=False, indent=1)
+    for t in threading.enumerate():  # tarefas de fundo do programa ainda podem estar lendo a pasta sintética
+        if t is not threading.current_thread():
+            t.join(5)
     shutil.rmtree(S, ignore_errors=True)
     sys.stdout.flush()
     os._exit(0)
