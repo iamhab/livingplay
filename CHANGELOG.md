@@ -1,5 +1,10 @@
 # Histórico de versões / Changelog
 
+## Não lançado / Unreleased
+
+- **Testes:** isolamento dos dados do usuário (`tests/_isolate.py`), necessário no Windows, onde `HOME` não vale; prova em `tests/iso26.py`; executor `tests/_run_all.py`.
+- **Medições:** pasta `bench/` com dados sintéticos e linha de base reproduzível. Nenhuma mudança no programa.
+
 ## 3.5.1 — 2026-12-01
 
 - **Aceite expresso dos termos:** na primeira execução o programa só abre depois de marcar “Li e aceito” e clicar em “Aceitar e continuar”. Fechar a janela ou “Sair” é recusa. Quem já usava verá os termos de novo (versão 2).
