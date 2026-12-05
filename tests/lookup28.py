@@ -3,7 +3,7 @@
 """Consultar o cache não pode alterar nada: nem a data dos vídeos, nem a pasta. O registro dos vídeos soltos é
 uma etapa à parte, em lote, e a data de uso só muda quando o vídeo toca."""
 import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
-import json, os, sys, tempfile, threading, types
+import json, os, sys, tempfile, threading, time, types
 
 D = tempfile.mkdtemp(prefix="tv_")
 os.environ["HOME"] = D
@@ -117,4 +117,33 @@ with open(mine, "wb") as f:
 os.utime(mine, (OLD, OLD))
 app = play({"path": mine, "title": "meu", "ctype": "video/mp4", "local": True}, {"title": "meu", "path": mine})
 ok("tocar arquivo do usuário não muda a data dele", app.armed and os.path.getmtime(mine) == OLD)
+
+# total da fila: percorre uma vez e só de novo quando a fila ou as pastas mudam
+def queue_app(tracks):
+    q = types.SimpleNamespace(cache={}, tools=None, tracks=tracks, calls=0)
+
+    def info(t):
+        q.calls += 1
+        return cp.App.offline_info(q, t)
+    q.offline_info = info
+    return q
+
+
+Q1, Q2 = "qqqqqqqqqq1", "qqqqqqqqqq2"
+q1 = media(f"Fila [{Q1}].mp4", 400_000)
+track = lambda v: {"id": v, "title": v, "url": "https://youtu.be/" + v}
+q = queue_app([track(Q1), track(Q2)])
+cp.CFGS["max_gb"] = 600_000 / 1024 ** 3
+ok("fila abaixo do limite", cp.App.over_limit(q) is False)
+cp.App.over_limit(q)
+n = q.calls
+cp.App.over_limit(q)
+ok("sem mudança, não percorre a fila de novo", q.calls == n, (n, q.calls))
+time.sleep(.1)
+q2 = media(f"Fila [{Q2}].mp4", 400_000)  # chegou por fora
+ok("vídeo novo na pasta entra no total", cp.App.over_limit(q) is True)
+os.remove(q2)
+ok("vídeo apagado sai do total", cp.App.over_limit(q) is False)
+q.tracks.append(track(Q1))  # mesmo vídeo duas vezes na fila conta duas, como antes
+ok("mudança na fila refaz a conta", cp.App.over_limit(q) is True)
 print("RESULTADO", sum(R), "/", len(R))

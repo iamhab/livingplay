@@ -664,6 +664,17 @@ def _index(d):
     return hit
 
 
+def folders_stamp():
+    """Muda quando algo é criado, renomeado ou apagado nas pastas de vídeos."""
+    out = [_INDEX_GEN[0]]
+    for d in _cache_dirs():
+        try:
+            out.append((d, os.stat(d).st_mtime_ns))
+        except OSError:
+            out.append((d, None))
+    return tuple(out)
+
+
 def _cached(vid, mode):
     """Acha um item JÁ BAIXADO, sem pedir nada ao site: mesmo modo, outra qualidade de vídeo, arquivo solto
     (sem o .json) ou a pasta da versão antiga. Para vídeo aceita qualquer qualidade que já esteja na pasta."""
@@ -3125,12 +3136,19 @@ class App(tk.Tk):
         limit = float(CFGS["max_gb"]) * 1024 ** 3
         if limit <= 0:
             return False
+        sig = (mkey(), tuple(map(tkey, self.tracks)), folders_stamp())
+        memo = getattr(self, "_queue_bytes", None)
+        # chamado a cada ciclo do download em lote: só percorre a fila de novo se ela ou as pastas mudaram
+        # (os 30 s cobrem arquivos do usuário mexidos fora das pastas de vídeos)
+        if memo and memo[0] == sig and time.time() - memo[1] < 30:
+            return memo[2] > limit
         total = 0
         for t in self.tracks:
             inf = self.offline_info(t)
             if inf and os.path.isfile(inf["path"]):
                 total += os.path.getsize(inf["path"])
         flush_registrations()
+        self._queue_bytes = (sig, time.time(), total)
         return total > limit
 
     def stop_bulk(self, why):
