@@ -445,6 +445,7 @@ def rename_download(item, newname):
             except OSError:
                 pass
             raise
+    forget_index()
     return new
 
 
@@ -465,6 +466,8 @@ def delete_files(items, keep=()):
             pass
         except OSError as e:
             errs.append(str(e))
+    if n:
+        forget_index()
     return n, size, kept, errs
 
 
@@ -547,10 +550,27 @@ def _cache_dirs():
     return ds
 
 
+_CONTROL = {}  # caminho do arquivo de controle -> (data, tamanho, conteúdo)
+
+
+def read_control(path, st=None):
+    """Conteúdo de um arquivo de controle, relido só quando ele muda. Erros de leitura ou formato sobem."""
+    st = st or os.stat(path)
+    hit = _CONTROL.get(path)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        j = hit[2]
+    else:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        if len(_CONTROL) > 50000:
+            _CONTROL.clear()
+        _CONTROL[path] = (st.st_mtime_ns, st.st_size, j)
+    return dict(j) if isinstance(j, dict) else j
+
+
 def _load_json(d, name):
     try:
-        with open(os.path.join(d, name), encoding="utf-8") as f:
-            j = json.load(f)
+        j = read_control(os.path.join(d, name))
         if isinstance(j, dict) and os.path.isfile(j["path"]):
             return j
     except Exception:
@@ -596,21 +616,52 @@ def flush_registrations():
                     os.remove(tmp)
                 except OSError:
                     pass
+        forget_index()
 
 
-_LS = {}
+_INDEX = {}  # pasta -> (data da pasta, quando foi lida, nomes, controles por código, soltos por código)
+_INDEX_GEN = [0]
 
 
-def _names(d):
-    """Lista da pasta, relida só quando a pasta muda (procurar vídeo por vídeo numa fila grande fica rápido)."""
-    st = os.stat(d)
-    k = os.path.normcase(os.path.abspath(d))
-    hit = _LS.get(k)
-    if hit and hit[0] == st.st_mtime_ns and time.time() - hit[2] < 30:
-        return hit[1]
-    names = sorted(os.listdir(d))
-    _LS[k] = (st.st_mtime_ns, names, time.time())
-    return names
+def forget_index():
+    """O programa gravou ou apagou algo na pasta: a próxima consulta relê."""
+    _INDEX_GEN[0] += 1
+    _INDEX.clear()
+
+
+def _index(d):
+    """Índice da pasta, montado numa passada só e refeito quando a pasta muda (procurar vídeo por vídeo numa
+    fila grande fica rápido, e saber que um vídeo NÃO está baixado não custa nada)."""
+    mtime = os.stat(d).st_mtime_ns
+    now = time.time()
+    hit = _INDEX.get(d)
+    # pasta alterada há instantes: a data pode não mudar numa segunda alteração, então relê
+    if hit and hit[0] == mtime and now - hit[1] < 30 and abs(hit[1] - mtime / 1e9) > 0.05:
+        return hit
+    gen = _INDEX_GEN[0]
+    names = os.listdir(d)
+    controls, loose = {}, {}
+    for n in names:
+        if n.endswith(".json"):
+            i = n.find(".video")
+            while i > 0:
+                controls.setdefault(n[:i], []).append(n)
+                i = n.find(".video", i + 1)
+            continue
+        stem, dot, ext = n.rpartition(".")
+        ext = dot + ext.lower()
+        if not stem or (ext not in VIDEO_EXT and ext not in AUDIO_EXT):
+            continue
+        loose.setdefault(stem, []).append((n, ext))  # "código.ext"
+        if stem.endswith("]"):  # "Título [código].ext"
+            i = stem.find(" [")
+            while i >= 0:
+                loose.setdefault(stem[i + 2:-1], []).append((n, ext))
+                i = stem.find(" [", i + 1)
+    hit = (mtime, now, frozenset(names), controls, loose)
+    if gen == _INDEX_GEN[0]:
+        _INDEX[d] = hit
+    return hit
 
 
 def _cached(vid, mode):
@@ -621,15 +672,15 @@ def _cached(vid, mode):
     audio = mode == "audio"
     for d in _cache_dirs():
         try:
-            names = _names(d)
+            _, _, names, controls, loose = _index(d)
         except OSError:
             continue
         pending = _PENDING.get((d, vid), {})  # ainda não gravado: vale como se já estivesse na pasta
-        order = [f"{vid}.{mode}.json"] + sorted({n for n in (*names, *list(pending)) if not audio
-                                                 and n != f"{vid}.{mode}.json"
-                                                 and n.startswith(vid + ".video") and n.endswith(".json")})
-        for n in order:
-            j = _load_json(d, n)
+        exact = f"{vid}.{mode}.json"
+        others = () if audio else sorted({n for n in (*controls.get(vid, ()), *list(pending))
+                                          if n != exact and n.startswith(vid + ".video")})
+        for n in (exact, *others):
+            j = _load_json(d, n) if n in names else None
             if j:
                 return j
             j = pending.get(n)
@@ -637,11 +688,10 @@ def _cached(vid, mode):
                 return dict(j)
         exts = AUDIO_EXT if audio else VIDEO_EXT
         found = []
-        for n in names:
-            m = re.fullmatch(r"(?:.* \[" + re.escape(vid) + r"\]|" + re.escape(vid) + r")\.(\w+)", n)
+        for n, ext in loose.get(vid, ()):
             p = os.path.join(d, n)
-            if m and ("." + m.group(1).lower()) in exts and os.path.isfile(p) and os.path.getsize(p) > 1024:
-                found.append((exts.index("." + m.group(1).lower()), p))
+            if ext in exts and os.path.isfile(p) and os.path.getsize(p) > 1024:
+                found.append((exts.index(ext), p))
         if found:
             p = sorted(found)[0][1]
             info = {"path": p, "title": display_title(p),
@@ -696,6 +746,7 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
          "thumb": info.get("thumbnail"), "artist": info.get("artist") or info.get("uploader") or ""}
     with open(os.path.join(CFGS["cache"], f"{info['id']}.{mode}.json"), "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False)
+    forget_index()
     return d
 
 
@@ -777,6 +828,7 @@ def prepare_local(path, ffmpeg, convert=True):
         if r.returncode != 0:
             raise RuntimeError(T("err_convert", e=r.stderr[-200:]))
         os.replace(tmp, out)
+        forget_index()
     return {"path": out, "title": title, "ctype": "video/mp4", "local": True}
 
 

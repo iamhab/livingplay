@@ -126,7 +126,7 @@ def fila(outdir):
 
             def reset():
                 a.cache.clear()
-                cp._LS.clear()
+                [getattr(cp, n, {}).clear() for n in ("_LS", "_INDEX", "_CONTROL", "_PENDING")]
             measure(f"update_dl 1ª vez {tag}", count, before=reset)
             measure(f"update_dl repetido {tag}", count)
             measure(f"over_limit {tag}", a.over_limit)

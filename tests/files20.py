@@ -52,7 +52,7 @@ def steps():
         os.remove(c+"/abcdefghijk.video720.json")
         r=cp._cached("abcdefghijk","video720")
         ok("acha vídeo baixado pelo código mesmo sem json", r and r["path"].endswith("Meu vídeo [abcdefghijk].mp4") and r["title"]=="Meu vídeo", r)
-        ok("registra de novo o json", os.path.exists(c+"/abcdefghijk.video720.json"))
+        getattr(cp,"flush_registrations",lambda:None)(); ok("registra de novo o json (gravado em lote)", os.path.exists(c+"/abcdefghijk.video720.json"))
         l=cp.downloaded_files(); t={x["title"] for x in l}
         ok("lista mostra títulos limpos, sem código", t=={"Meu vídeo","Faixa","cdefghijklm","Meu filme"}, t)
         # ---- aba
