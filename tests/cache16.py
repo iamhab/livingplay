@@ -14,7 +14,7 @@ for u in ("https://www.youtube.com/watch?v="+V,"https://youtu.be/"+V+"?t=5","htt
 ok("nada baixado -> None", cp._cached(V,"video") is None)
 open(c+f"/{V}.mp4","wb").write(b"x"*5000)
 i=cp._cached(V,"video"); ok("arquivo solto sem .json é reconhecido", i and i["path"].endswith(V+".mp4") and i["ctype"]=="video/mp4")
-ok("e passa a ser registrado (.json)", os.path.isfile(c+f"/{V}.video.json"))
+getattr(cp,"flush_registrations",lambda:None)(); ok("e passa a ser registrado (.json, gravado em lote)", os.path.isfile(c+f"/{V}.video.json"))
 ok("modo áudio não usa vídeo", cp._cached(V,"audio") is None)
 ok("outra qualidade serve", cp._cached(V,"video720")["path"].endswith(".mp4"))
 os.remove(c+f"/{V}.video.json")

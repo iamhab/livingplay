@@ -277,6 +277,7 @@ def unsafe_dir(d):
 def cache_inventory():
     """Lista SÓ o que este programa criou na pasta de vídeos (nunca toca em outros arquivos).
     Devolve {"videos": [...], "temp": [...]}, cada item = (caminho, tamanho, data)."""
+    flush_registrations()
     inv = {"videos": [], "temp": []}
     d = CFGS["cache"]
     if not os.path.isdir(d) or unsafe_dir(d):
@@ -363,6 +364,7 @@ def display_title(path):
 def downloaded_files():
     """Tudo o que já está baixado (pasta de vídeos + pasta da versão antiga), sem tocar nos arquivos:
     lista de dicts {title, path, size, mtime, audio, json, id}, do mais recente para o mais antigo."""
+    flush_registrations()
     out, seen = [], set()
 
     def add(p, title, jpath, audio_hint, vid):
@@ -550,11 +552,50 @@ def _load_json(d, name):
         with open(os.path.join(d, name), encoding="utf-8") as f:
             j = json.load(f)
         if isinstance(j, dict) and os.path.isfile(j["path"]):
-            os.utime(j["path"])
             return j
     except Exception:
         pass
     return None
+
+
+def mark_used(path):
+    """Marca a mídia como usada agora (a limpeza apaga primeiro as mais antigas). Só ao tocar: consultar o
+    cache não altera arquivo nenhum."""
+    try:
+        os.utime(path)
+    except OSError:
+        pass
+
+
+_PENDING = {}  # (pasta, código) -> {nome do controle ainda não gravado: dados}, dos vídeos achados soltos
+_PENDING_LOCK = threading.Lock()
+
+
+def flush_registrations():
+    """Grava, em lote, os arquivos de controle dos vídeos soltos que as consultas acharam, para a contagem,
+    a limpeza e a lista de baixados enxergarem esses vídeos."""
+    with _PENDING_LOCK:
+        if not _PENDING:
+            return
+        main = os.path.normcase(os.path.abspath(CFGS["cache"]))
+        todo = list(_PENDING.items())
+        _PENDING.clear()
+        for d, name, info in [(d, name, info) for (d, _), new in todo for name, info in new.items()]:
+            jp = os.path.join(d, name)
+            # a pasta pode ter mudado, o vídeo sumido, ou um download ter gravado um controle melhor
+            if (os.path.normcase(os.path.abspath(d)) != main or not os.path.isfile(info["path"])
+                    or _load_json(d, name)):
+                continue
+            tmp = jp + ".tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(info, f, ensure_ascii=False)
+                os.replace(tmp, jp)
+            except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
 
 
 _LS = {}
@@ -583,12 +624,17 @@ def _cached(vid, mode):
             names = _names(d)
         except OSError:
             continue
-        order = [f"{vid}.{mode}.json"] + [n for n in names if not audio and n != f"{vid}.{mode}.json"
-                                          and n.startswith(vid + ".video") and n.endswith(".json")]
+        pending = _PENDING.get((d, vid), {})  # ainda não gravado: vale como se já estivesse na pasta
+        order = [f"{vid}.{mode}.json"] + sorted({n for n in (*names, *list(pending)) if not audio
+                                                 and n != f"{vid}.{mode}.json"
+                                                 and n.startswith(vid + ".video") and n.endswith(".json")})
         for n in order:
             j = _load_json(d, n)
             if j:
                 return j
+            j = pending.get(n)
+            if j and os.path.isfile(j["path"]):
+                return dict(j)
         exts = AUDIO_EXT if audio else VIDEO_EXT
         found = []
         for n in names:
@@ -602,12 +648,8 @@ def _cached(vid, mode):
                     "duration": None, "height": None, "ctype": ctype_for(p, audio),
                     "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", "artist": ""}
             if os.path.normcase(os.path.abspath(d)) == os.path.normcase(os.path.abspath(CFGS["cache"])):
-                try:  # registra, para a contagem e a limpeza da pasta enxergarem este vídeo
-                    with open(os.path.join(d, f"{vid}.{mode}.json"), "w", encoding="utf-8") as f:
-                        json.dump(info, f, ensure_ascii=False)
-                except OSError:
-                    pass
-            os.utime(p)
+                with _PENDING_LOCK:  # gravado depois, em lote (flush_registrations)
+                    _PENDING.setdefault((d, vid), {})[f"{vid}.{mode}.json"] = dict(info)
             return info
     return None
 
@@ -3015,6 +3057,7 @@ class App(tk.Tk):
                 tracks = list(self.tracks)
                 n = len(tracks)
                 ready = sum(1 for t in tracks if (os.path.isfile(t["path"]) if t.get("path") else self.offline_info(t)))
+                flush_registrations()
                 txt = T("dl_count", r=ready, n=n) if n else ""
             except Exception:
                 log(traceback.format_exc())
@@ -3035,6 +3078,7 @@ class App(tk.Tk):
             inf = self.offline_info(t)
             if inf and os.path.isfile(inf["path"]):
                 total += os.path.getsize(inf["path"])
+        flush_registrations()
         return total > limit
 
     def stop_bulk(self, why):
@@ -3228,6 +3272,8 @@ class App(tk.Tk):
                     t0 = time.time()
                     mc.play_media(stream, ctype, **kw)
                     mc.block_until_active(timeout=30)
+                    if not info.get("local"):
+                        mark_used(info["path"])  # arquivos do usuário nunca são alterados
                     if sub:
                         try:
                             mc.enable_subtitle(1)
@@ -4438,6 +4484,7 @@ class App(tk.Tk):
                     self.update_dl()
                     self.refresh_usage()
                     break
+                flush_registrations()
                 if not did and not self.bulk and self.cast and visuals is not None and self.idx + 1 < n:
                     nx = self.offline_info(self.tracks[self.idx + 1])
                     if nx and nx.get("ctype", "").startswith("audio"):
