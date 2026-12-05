@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Livingplay - player e cache local para mídia na TV (compatível com Chromecast) ou no computador, com fila, linha do tempo e controle pelo celular."""
+import contextlib
 import hashlib, hmac, json, os, queue, random, re, secrets, subprocess, sys, threading, time, traceback, urllib.parse
 # Versão instalada: o Python vem junto com o programa; diz ao Tk onde ficam as suas bibliotecas.
 _RT = os.path.dirname(os.path.abspath(sys.executable))
@@ -192,26 +193,70 @@ def ensure_tools():
     return imageio_ffmpeg.get_ffmpeg_exe(), dn
 
 
-def update_ytdlp(force=False):
+class _YtGate:
+    """O yt-dlp não pode ser trocado enquanto alguém o usa: vários usam juntos; a atualização, sozinha."""
+
+    def __init__(self):
+        self.cv, self.users, self.updating = threading.Condition(), 0, False
+
+    @contextlib.contextmanager
+    def use(self):
+        with self.cv:
+            while self.updating:
+                self.cv.wait()
+            self.users += 1
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.users -= 1
+                self.cv.notify_all()
+
+    @contextlib.contextmanager
+    def update(self):
+        with self.cv:
+            while self.updating or self.users:  # espera uma folga, sem atrasar quem chega antes dela
+                self.cv.wait()
+            self.updating = True
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.updating = False
+                self.cv.notify_all()
+
+
+YTDLP = _YtGate()
+
+
+def update_ytdlp(force=False, on_start=None):
     """Atualiza o yt-dlp no máximo 1 vez a cada 24 h (o início do programa fica rápido e sem rede à toa)."""
     if getattr(sys, "frozen", False):
         return False
     stamp = os.path.join(HOME, "." + APP_SLUG + ".ytdlp")
-    try:
-        if not force and time.time() - os.path.getmtime(stamp) < 86400:
+
+    def fresh():
+        try:
+            return not force and time.time() - os.path.getmtime(stamp) < 86400
+        except OSError:
             return False
-    except OSError:
-        pass
-    try:
-        pip_install("yt-dlp[default]")
-        with open(stamp, "w") as f:
-            f.write(str(time.time()))
-        for m in [m for m in sys.modules if m.startswith("yt_dlp")]:
-            del sys.modules[m]
-        UPDATED["done"] = True
-        return True
-    except Exception:
+    if fresh():
         return False
+    with YTDLP.update():
+        if fresh():  # outra tarefa atualizou enquanto esta esperava
+            return False
+        try:
+            if on_start:
+                on_start()
+            pip_install("yt-dlp[default]")
+            with open(stamp, "w") as f:
+                f.write(str(time.time()))
+            for m in [m for m in sys.modules if m.startswith("yt_dlp")]:
+                del sys.modules[m]
+            UPDATED["done"] = True
+            return True
+        except Exception:
+            return False
 
 
 def common(deno_path=None):
@@ -772,7 +817,6 @@ def _cached(vid, mode):
 
 
 def _download(url, ffmpeg, deno_path, mode, progress=None):
-    import yt_dlp
     os.makedirs(CFGS["cache"], exist_ok=True)
     audio = mode == "audio"
     fmt = fmt_for(mode)
@@ -795,8 +839,10 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
                 progress_hooks=[hook], noprogress=True, match_filter=no_live)
     if not audio:
         opts["merge_output_format"] = "mp4"
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=True)
+    with YTDLP.use():
+        import yt_dlp
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=True)
     if live:
         raise RuntimeError("LP_LIVE: " + T("err_live"))
     path = (info.get("requested_downloads") or [{}])[0].get("filepath")
@@ -903,12 +949,13 @@ def load_tracks(url, deno_path=None):
     """Devolve (lista de faixas, posição inicial). Link sem 'list=' vira 1 faixa."""
     if "list=" not in url:
         return [{"id": video_id(url), "title": url, "url": url}], 0
-    import yt_dlp
     opts = common(deno_path)
     limit = MIX_MAX if yt_guard.list_id(url).startswith("RD") else PLAYLIST_MAX
     opts.update(extract_flat="in_playlist", playlistend=limit)
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=False)
+    with YTDLP.use():
+        import yt_dlp
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=False)
     tracks = []
     for e in (info.get("entries") or []):
         if not e or e.get("title") in GONE_TITLES:  # privados e apagados: nem pede ao site
@@ -2858,9 +2905,8 @@ class App(tk.Tk):
 
     def prepare(self):
         self.delete_pending()
-        prune()
-        update_ytdlp()
-        self.get_tools()
+        self.get_tools()  # primeiro o que permite usar o programa; limpeza e atualização vêm depois
+        self.request_cleanup()
         if self.target == "pc" and not self.cast:
             self.cast = self.get_pcdev()
             self.set_status("st_pc", "green")
@@ -2870,6 +2916,7 @@ class App(tk.Tk):
                 self.screen_files("disconnected")
             except Exception:
                 log("telas da TV: " + traceback.format_exc())
+        update_ytdlp(on_start=lambda: self.msg(T("updating_yt")))
 
     def get_pcdev(self):
         if not self.pcdev:
@@ -3451,8 +3498,9 @@ class App(tk.Tk):
             if t.get("path"):
                 return mediatools.local_vtt(t["path"], lang, CFGS["cache"], self.tools[0])
             if t.get("url") and not self.pause_dl.paused():
-                return mediatools.youtube_vtt(t["url"], t.get("id") or video_id(t["url"]), lang, CFGS["cache"],
-                                              common(self.tools[1]))
+                with YTDLP.use():
+                    return mediatools.youtube_vtt(t["url"], t.get("id") or video_id(t["url"]), lang, CFGS["cache"],
+                                                  common(self.tools[1]))
         except Exception as e:
             if yt_guard.classify(e) == "block":
                 self.note_block()
