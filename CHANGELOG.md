@@ -3,7 +3,14 @@
 ## Não lançado / Unreleased
 
 - **Testes:** isolamento dos dados do usuário (`tests/_isolate.py`), necessário no Windows, onde `HOME` não vale; prova em `tests/iso26.py`; executor `tests/_run_all.py`.
-- **Medições:** pasta `bench/` com dados sintéticos e linha de base reproduzível. Nenhuma mudança no programa.
+- **Medições:** pasta `bench/` com dados sintéticos e linha de base reproduzível.
+- **Muito mais rápido com muitos vídeos guardados:** procurar o que já está baixado usa um índice da pasta; contar a fila, calcular o espaço usado e “Baixar a fila toda” deixaram de ocupar um núcleo do processador (números em `bench/FASE-1.md`).
+- **Próximo comando sem espera:** a limpeza da pasta depois de cada faixa roda em segundo plano.
+- **Abertura:** os componentes ficam prontos antes da limpeza e da atualização diária do yt-dlp.
+- **Corrigido:** só consultar a pasta mudava a data dos vídeos (e com isso a ordem da limpeza e de “Arquivados”). Agora a data muda quando o vídeo toca.
+- **Corrigido:** um vídeo do computador convertido há mais de um dia podia ser apagado pela limpeza mesmo tocando ou na fila.
+- **Corrigido:** a atualização do yt-dlp podia trocar o componente enquanto outra tarefa o usava.
+- **Corrigido:** erro quando um vídeo era apagado no instante em que o programa o procurava.
 
 ## 3.5.1 — 2026-12-01
 

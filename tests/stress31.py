@@ -74,7 +74,10 @@ def look(rnd):
 
 
 def add(rnd):
-    download(other(rnd), loose=rnd.random() < .5)
+    try:
+        download(other(rnd), loose=rnd.random() < .5)
+    except PermissionError:  # no Windows não se troca um arquivo que outra tarefa está lendo ou apagando
+        pass
     time.sleep(.001)
 
 

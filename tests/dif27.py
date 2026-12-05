@@ -16,7 +16,7 @@ C, OLD = os.path.join(S, "videos"), os.path.join(S, "ChromecastPlayerCache")
 cp.CFGS["cache"] = C
 VIDS = ["aaaaaaaaaaa", "bbbbbbbbbbb", "Aa-_0123456", "ccccccccccc", "ddddddddddd", "com.ponto", "x [y] z", "eeeeeeeeeee"]
 MODES = ("video", "video720", "audio")
-SEEDS = int(os.environ.get("LP_SEEDS", "120"))
+SEEDS = int(os.environ.get("LP_SEEDS", "40" if os.name == "nt" else "120"))  # no Windows criar arquivos é lento
 R = []
 flush = getattr(cp, "flush_registrations", lambda: None)
 

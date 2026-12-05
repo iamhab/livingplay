@@ -1,8 +1,9 @@
-# Medições (Fase 0)
+# Medições
 
 Tudo roda com dados sintéticos em pasta temporária e TV simulada. Nada usa o YouTube.
 
 - **Windows:** feche o Livingplay e dê dois cliques em `bench\rodar-fase0.bat` (cerca de 1 hora).
+- **Só o que a Fase 1 mudou:** `bench\rodar-fase1.bat` (todos os testes e menos medições). Resultados no Linux em `FASE-1.md`.
 - **Linux:** `xvfb-run -a python bench/fase0.py`
 - Conferência rápida do próprio roteiro (números sem valor): `python bench/fase0.py --rapido`
 - Só alguns grupos, sem a base de testes: `python bench/fase0.py --sem-testes --so micro,fila`

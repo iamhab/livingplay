@@ -374,7 +374,7 @@ def tocar(outdir):
                 time.sleep(.5)
             tag = f"[fila {n} baixada, cache {size}, TV simulada sem atraso]"
             add(f"Tocar agora: pedido -> comando à TV {tag}", before[1:])
-            add(f"Tocar agora: pedido -> trava liberada {tag}", total[1:], note="inclui prune dentro de play_lock")
+            add(f"Tocar agora: pedido -> trava liberada {tag}", total[1:], note="tempo com play_lock presa")
             onmain(lambda: (setattr(app, "armed", False), setattr(app, "cast", None)))
     drive(app, steps)
 
