@@ -210,7 +210,8 @@ for seed in range(SEEDS):
         build(seed)
         reset()
         total = sum(x[1] for x in ref.cache_inventory()["videos"])
-        keep = [x[0] for i, x in enumerate(sorted(ref.cache_inventory()["videos"])) if i % 5 == 0]
+        keep = [x[0] for i, x in enumerate(sorted(ref.cache_inventory()["videos"])) if i % 5 == 0
+                    and not x[0].endswith(".json")]  # o programa só protege mídia
         cp.CFGS["max_gb"] = max(1, total // 2) / 1024 ** 3
         mod.prune(keep)
         results.append(sorted(tree()))

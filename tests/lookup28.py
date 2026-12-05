@@ -102,7 +102,7 @@ def play(info, track):
         play_lock=threading.Lock(), cast=dev, closing=False, tracks=[track], cache={}, failed=set(), latency=1.0,
         claim=lambda d: None, msg=lambda *a: None, source_for=lambda t: info, offline_info=lambda t: info,
         server=types.SimpleNamespace(url_for=lambda p, h: "http://127.0.0.1/x"), subs_for=lambda t: None,
-        ui=lambda fn: None, refresh_usage=lambda: None, pause_dl=types.SimpleNamespace(paused=lambda: False),
+        ui=lambda fn: None, request_cleanup=lambda: None, pause_dl=types.SimpleNamespace(paused=lambda: False),
         visual_for=lambda *a, **k: None)
     cp.App.play_index(app, 0)
     return app

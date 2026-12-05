@@ -507,29 +507,57 @@ def fmt_size(b):
     return f"{int(b)} B"
 
 
+_PRUNE_LOCK = threading.Lock()
+
+
 def prune(keep=()):
-    """Mantém a pasta de vídeos dentro do limite escolhido: apaga os vídeos MAIS ANTIGOS criados por este programa."""
+    """Mantém a pasta de vídeos dentro do limite escolhido: apaga os vídeos MAIS ANTIGOS criados por este programa.
+    `keep` são os arquivos protegidos; pode ser uma função, consultada de novo na hora de apagar cada arquivo
+    (o que está tocando ou na fila pode ter mudado). Devolve o inventário já sem o que foi apagado, ou None."""
     limit = float(CFGS["max_gb"]) * 1024 ** 3
     if limit <= 0:
-        return
+        return None
+    norms = {}
+
+    def norm(p):
+        n = norms.get(p)
+        if n is None:
+            n = norms[p] = os.path.normcase(os.path.abspath(p))
+        return n
+
+    def remove(item):
+        """Apaga, a não ser que esteja protegido agora. Devolve True se o arquivo não existe mais."""
+        kept = keep() if callable(keep) else keep
+        if norm(item[0]) in {norm(k) for k in kept if k}:
+            return False
+        delete_files([item])
+        return not os.path.exists(item[0])
+
+    def drop(inv, kind, gone):
+        inv[kind] = [x for x in inv[kind] if x[0] not in gone]
+
     try:
-        inv = cache_inventory()
-        delete_files([x for x in inv["temp"] if time.time() - x[2] > 86400])  # sobras com mais de 1 dia
-        vids = sorted([x for x in inv["videos"] if not x[0].endswith(".json")], key=lambda x: x[2])
-        total = sum(x[1] for x in vids)
-        keepn = {os.path.normcase(os.path.abspath(k)) for k in keep if k}
-        removed = False
-        for p, sz, _ in vids:
-            if total <= limit:
-                break
-            if os.path.normcase(os.path.abspath(p)) not in keepn:
-                total -= sz
-                delete_files([(p, sz, 0)])
-                removed = True
-        if removed:  # o arquivo de controle de um vídeo apagado não serve para mais nada
-            delete_files([x for x in cache_inventory()["temp"] if JSON_RE.match(os.path.basename(x[0]))])
+        with _PRUNE_LOCK:
+            inv = cache_inventory()
+            old = [x for x in inv["temp"] if time.time() - x[2] > 86400]  # sobras com mais de 1 dia
+            drop(inv, "temp", {x[0] for x in old if remove(x)})
+            vids = sorted([x for x in inv["videos"] if not x[0].endswith(".json")], key=lambda x: x[2])
+            total = sum(x[1] for x in vids)
+            removed = False
+            for item in vids:
+                if total <= limit:
+                    break
+                if remove(item):
+                    total -= item[1]
+                    removed = True
+            if removed:  # o arquivo de controle de um vídeo apagado não serve para mais nada
+                inv = cache_inventory()
+                orphans = [x for x in inv["temp"] if JSON_RE.match(os.path.basename(x[0]))]
+                drop(inv, "temp", {x[0] for x in orphans if remove(x)})
+            return inv
     except Exception:
         log(traceback.format_exc())
+        return None
 
 
 def trim_visuals(keep=None):
@@ -1500,6 +1528,8 @@ class App(tk.Tk):
         self.vis_lock, self.vis_failed = threading.Lock(), set()
         self.space_level, self.space_nums = 0, None
         self._dl_lock, self._dl_busy, self._dl_again = threading.Lock(), False, False
+        self._clean_lock, self._clean_busy, self._clean_again = threading.Lock(), False, False
+        self.cur_screen = self.next_path = ""  # protegidos da limpeza
         self.q = queue.Queue()
         self.status_state, self.now_state = ("st_starting", {}, "orange"), None
         self.log_lines, self.msg_view, self.queue_name, self.vol_val, self.cur_dev = [], None, "", 50, ""
@@ -3353,6 +3383,7 @@ class App(tk.Tk):
                             log(traceback.format_exc())
                             info = self.get_info(t)
                     screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
+                    self.cur_screen, self.next_path = screen or "", info["path"]  # a limpeza não pode apagar
                     stream = self.server.url_for(screen or info["path"], self.cast.cast_info.host)
                     mc = self.cast.media_controller
                     device._lp_used = True
@@ -3387,10 +3418,8 @@ class App(tk.Tk):
                     self.ui(lambda i=i: (self.select_row(i), self.render_now()))
                     self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=info["title"])
                              + (f" · {info['height']}p" if info.get("height") else ""))
-                    prune({info["path"], screen or ""} | {x["path"] for x in self.cache.values()}
-                          | {x.get("path") or "" for x in list(self.tracks)})
                     trim_visuals(screen)
-                    self.refresh_usage()
+                    self.request_cleanup()  # fora desta trava: o próximo comando não espera a limpeza
                     return
                 except Blocked:
                     offline_only = True
@@ -4029,13 +4058,38 @@ class App(tk.Tk):
         limit = float(CFGS["max_gb"]) * 1024 ** 3
         return used, limit, (int(used * 100 / limit) if limit > 0 else None)
 
-    def refresh_usage(self):
-        """Recalcula (em segundo plano) quanto espaço os vídeos ocupam e avisa quando a pasta enche (50, 75, 90, 100%)."""
+    def protected_files(self):
+        """O que a limpeza não pode apagar, conforme a fila e o que está tocando AGORA."""
+        return ({self.cur_path, self.cur_screen, self.next_path} | {x["path"] for x in list(self.cache.values())}
+                | {x.get("path") or "" for x in list(self.tracks)})
+
+    def request_cleanup(self):
+        """Limpeza da pasta e novo cálculo do espaço em segundo plano; pedidos seguidos viram um só."""
+        with self._clean_lock:
+            if self._clean_busy:
+                self._clean_again = True
+                return
+            self._clean_busy, self._clean_again = True, False
+
+        def work():
+            inv = prune(self.protected_files)
+            if not self.closing:
+                self.refresh_usage(inv)
+            with self._clean_lock:
+                self._clean_busy = False
+                again = self._clean_again
+            if again and not self.closing:
+                self.request_cleanup()
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh_usage(self, snapshot=None):
+        """Recalcula (em segundo plano) quanto espaço os vídeos ocupam e avisa quando a pasta enche (50, 75, 90, 100%).
+        `snapshot`: inventário que acabou de ser lido, para não ler a pasta de novo."""
         def work():
             if unsafe_dir(CFGS["cache"]):
                 txt, nums = T("usage_unsafe"), None
             else:
-                inv = cache_inventory()
+                inv = snapshot or cache_inventory()
                 v = [x for x in inv["videos"] if not x[0].endswith(".json")]
                 nums = self.space_numbers(inv)
                 txt = T("usage_fmt", v=fmt_size(nums[0]), nv=len(v),
