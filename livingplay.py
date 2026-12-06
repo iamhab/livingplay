@@ -346,10 +346,18 @@ def _own_file(path, entry, real, fresh=False):
         return None
 
 
+_INVENTORY_LOCK = threading.Lock()  # leituras ao mesmo tempo multiplicam a memória usada
+
+
 def cache_inventory():
     """Lista SÓ o que este programa criou na pasta de vídeos (nunca toca em outros arquivos).
     Devolve {"videos": [...], "temp": [...]}, cada item = (caminho, tamanho, data)."""
     flush_registrations()
+    with _INVENTORY_LOCK:
+        return _read_inventory()
+
+
+def _read_inventory():
     inv = {"videos": [], "temp": []}
     d = CFGS["cache"]
     if not os.path.isdir(d) or unsafe_dir(d):
@@ -365,6 +373,8 @@ def cache_inventory():
         if st:
             seen.add(p)
             inv[kind].append((p, st.st_size, st.st_mtime))
+            if name in entries:
+                entries[name] = None  # já usada: solta a memória dela (o nome continua conhecido)
     try:
         entries = _scan(d)
     except OSError:
@@ -374,7 +384,7 @@ def cache_inventory():
         if not m:
             continue
         try:
-            data = read_control(os.path.join(d, n), e.stat())
+            data = read_control(os.path.join(d, n), e.stat() if e else None)
             media = os.path.basename(data["path"])
             if not (isinstance(data.get("ctype"), str) and media and not media.startswith(".")):
                 continue  # não é um arquivo de controle deste programa: não mexe
