@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Livingplay — Guia técnico completo
 
-Versão do programa descrita: **3.5.1** (dezembro de 2026). Este guia descreve como o Livingplay foi construído e como funciona por dentro, e lista limitações, gargalos e oportunidades de melhoria. Serve de base para planejar otimizações. Para instalar e usar, veja `README.md` e `docs/INSTALAR.md`; o resumo de segurança está em `SECURITY.md`.
+Versão do programa descrita: **3.5.1** (dezembro de 2026). Este guia descreve como o Livingplay foi construído e como funciona por dentro, e lista limitações, gargalos e oportunidades de melhoria. Foi atualizado em 06/12/2026 com o resultado real da rodada de otimização (Fases 0 a 4); o relatório completo está em `bench/RELATORIO-FINAL.md`. Para instalar e usar, veja `README.md` e `docs/INSTALAR.md`; o resumo de segurança está em `SECURITY.md`.
 
-Marcas usadas no texto: **[medido]** = observado em teste; **[estimado]** = inferido do código, sem medição.
+Marcas usadas no texto: **[medido]** = observado em teste; **[estimado]** = inferido do código, sem medição; **[simulado]** = medido com TV simulada, ainda não confirmado numa TV real.
 
 ---
 
@@ -47,7 +47,7 @@ Nenhuma biblioteca de terceiros está no repositório; o `pip` instala cada uma 
 
 | Arquivo | Linhas (aprox.) | Papel |
 | --- | --- | --- |
-| `livingplay.py` | 4.570 | **Núcleo.** Configuração, cache, downloads, servidores locais, classe `App` (janela inteira), fila, conexão com a TV, threads de fundo |
+| `livingplay.py` | 4.970 | **Núcleo.** Configuração, cache, downloads, servidores locais, classe `App` (janela inteira), fila, conexão com a TV, threads de fundo |
 | `i18n.py` | 700 | Todos os textos em português e inglês (`T(chave)`) |
 | `ui_widgets.py` | 725 | Botões arredondados, ícones vetoriais, controle segmentado, etiqueta de status, rolagem; renderização suavizada com Pillow |
 | `visuals.py` | 375 | Tela “Capa” para itens só de áudio (imagem + áudio → MP4) |
@@ -62,7 +62,7 @@ Nenhuma biblioteca de terceiros está no repositório; o `pip` instala cada uma 
 | `tv_youtube.py` | 110 | Tocar pelo YouTube da TV, acompanhar o fim, pedir “pular anúncio” |
 | `terms.py` | 110 | Boas-vindas com aceite dos termos e janela de Avisos |
 | `app_info.py` | 7 | Nome, versão, identificador, versão dos termos |
-| `tests/` | 23 roteiros | Testes com TV simulada |
+| `tests/` | 31 roteiros | Testes com TV simulada |
 
 ### 3.1 Dentro de `livingplay.py`
 
@@ -71,7 +71,7 @@ Nenhuma biblioteca de terceiros está no repositório; o `pip` instala cada uma 
 - Configuração: `load_cfg`, `save_cfg` (gravação atômica), `sanitize_cfg` (descarta valores inválidos).
 - Ferramentas: `ensure_tools` (ffmpeg e Deno), `update_ytdlp` (no máximo 1 vez a cada 24 h, via pip).
 - yt-dlp: `common` (opções com pausas e poucas repetições), `fmt_for` (formato por qualidade), `load_tracks` (playlist até 2.000 itens, “mix” até 100), `_download`, `fetch_video` (cache primeiro, depois download, com uma tentativa de atualizar o yt-dlp).
-- Cache: `_cached` (procura por código do vídeo), `cache_inventory` (só o que o programa criou), `downloaded_files` (aba Arquivados), `prune` (limite de espaço, apaga os mais antigos), `delete_files`, `rename_download`, `prepare_local` (converte arquivos do PC que a TV não aceita).
+- Cache: `_cached` (procura por código do vídeo, agora num índice por pasta), `cache_inventory` (só o que o programa criou, numa única passada por `scandir`), `downloaded_files` (aba Arquivados), `prune` (limite de espaço, apaga os mais antigos), `delete_files`, `rename_download`, `prepare_local` (converte arquivos do PC que a TV não aceita).
 - Rede: `FileServer` (entrega arquivos com Range), `RemoteServer` (celular e janela do PC), `serve_in_thread`, `is_lan_ip`, `Guard` (bloqueio por tentativas), `scan_chromecasts` (varredura da porta 8009).
 - `Watcher`: recebe do Chromecast o aviso de fim de mídia.
 
@@ -105,7 +105,9 @@ Nenhuma biblioteca de terceiros está no repositório; o `pip` instala cada uma 
    RemoteServer (8765). PyChromecast tem a própria thread de socket.
 ```
 
-Travas principais: `play_lock` (só uma troca de item por vez), `fetch_lock` (só um download por vez), `cfg_lock` e `_CFG_LOCK` (gravação da configuração), `tools_lock`, `vis_lock` (uma capa por vez).
+Travas principais: `play_lock` (só uma troca de item por vez; desde a otimização ela protege só o comando enviado à TV, e não mais o download ou a conversão do item), `fetch_lock` (só um download por vez), `cfg_lock` e `_CFG_LOCK` (gravação da configuração), `tools_lock`, `vis_lock` (uma capa por vez).
+
+Cada pedido de reprodução recebe um número de geração (`play_gen`). Se o usuário clicar de novo, parar, desconectar ou trocar de TV enquanto um item é preparado, o pedido antigo vê que ficou velho (`stale()`) e é descartado, em vez de tocar por cima do novo.
 
 Regra de ouro: código fora da thread principal chama `self.ui(...)` para mexer na tela e `self.msg(...)` para mensagens.
 
@@ -126,7 +128,7 @@ Regra de ouro: código fora da thread principal chama `self.ui(...)` para mexer 
 6. **Só áudio:** `visual_for` gera um MP4 com a capa e o áudio, uma vez, e manda esse.
 7. **Comando:** `media_controller.play_media(...)`, com legenda se houver; `block_until_active`.
 8. **Fim:** `Watcher` recebe `IDLE/FINISHED` → `advance`. Para quase não haver pausa, `poll` troca de item um pouco antes do fim (`try_early`, ajustado pela latência medida).
-9. **Adiantados:** `downloader` baixa os próximos `lookahead` itens (3), no máximo 30 por hora.
+9. **Adiantados:** `downloader` baixa os próximos `lookahead` itens (3), no máximo 30 por hora. Se o usuário pedir um item enquanto um adiantado baixa, o adiantado é interrompido (exceção `Preempted`), guarda o arquivo parcial (`.part`) e continua de onde parou depois. Cada interrupção custa até 2 pedidos a mais ao site e conta contra o limite por hora; nunca o aumenta.
 
 ### 5.2 Pelo YouTube da TV
 
@@ -171,7 +173,9 @@ Regra de ouro: código fora da thread principal chama `self.ui(...)` para mexer 
 
 ## 7. Testes
 
-23 roteiros em `tests/`, cada um abre o programa com uma TV simulada e imprime `OK`/`FALHOU` e `RESULTADO n / n`. Os mais recentes: `yt22` (bloqueios e YouTube da TV), `tv23` (telas da TV), `ui24` (botões, fechar, pular anúncio), `legal25` (aceite dos termos).
+31 roteiros em `tests/`, cada um abre o programa com uma TV simulada e imprime `OK`/`FALHOU` e `RESULTADO n / n`. Os mais recentes: `yt22` (bloqueios e YouTube da TV), `tv23` (telas da TV), `ui24` (botões, fechar, pular anúncio), `legal25` (aceite dos termos). Os criados na otimização: `dif27` (cache sem alterar arquivos), `lookup28` (busca no cache), `clean29` (limpeza), `ytdlp30` (yt-dlp sem concorrência), `stress31` (fila grande), `prio32` (primeiro plano antes do adiantado), `play33` (cliques rápidos, parar, trocar de TV, fechar, 120 operações aleatórias), `reco34` (reconexão rápida) e `leitura35` (uma leitura por arquivo).
+
+Resultado da suíte completa depois da otimização **[medido]**: 28 roteiros passando; `func2` e `stress13` ficam sem resumo, igual à versão 3.5.1; `security21` fecha 34/34.
 
 Limites conhecidos dos testes **[medido]**:
 
@@ -188,7 +192,7 @@ Limites conhecidos dos testes **[medido]**:
 1. **Dependência do YouTube e do yt-dlp.** Mudanças do site quebram downloads até o yt-dlp acompanhar; bloqueios por IP param os downloads por horas.
 2. **YouTube da TV usa serviço não documentado** (casttube/lounge). Pode parar a qualquer momento; não vale no modo Computador; qualidade, legendas e volume uniforme do programa não se aplicam; anúncios aparecem.
 3. **Pulo de anúncio e telas da TV sem confirmação em aparelho real.**
-4. **Um download por vez** (`fetch_lock`) e pausa de 4–8 s entre pedidos (de propósito, para evitar bloqueio).
+4. **Um download por vez** (`fetch_lock`) e pausa de 4–8 s entre pedidos (de propósito, para evitar bloqueio). A otimização manteve as duas regras: não há download em paralelo e a pausa não foi encurtada.
 5. **Qualidade:** até 1080p prefere H.264 (compatível com mais TVs); acima disso, VP9, que nem todo Chromecast toca.
 6. **Rede local sem criptografia** (HTTP) para a TV e o celular.
 7. **Só Windows de verdade**; outros sistemas não foram testados recentemente.
@@ -200,9 +204,11 @@ Limites conhecidos dos testes **[medido]**:
 
 ## 9. Gargalos de desempenho
 
+A tabela abaixo é a medição original da versão 3.5.1, antes das mudanças. **O que mudou depois está na seção 9.1.**
+
 | # | Onde | O que acontece | Impacto |
 | --- | --- | --- | --- |
-| G1 | `livingplay.py` monolítico (4.570 linhas, classe `App` com ~3.200) | Difícil de testar e mexer sem efeito colateral; qualquer mudança arrisca regressões | Manutenção **[estimado]** |
+| G1 | `livingplay.py` monolítico (4.970 linhas, classe `App` com ~3.500) | Difícil de testar e mexer sem efeito colateral; qualquer mudança arrisca regressões | Manutenção **[estimado]** |
 | G2 | Início do programa | `ensure_tools` importa yt-dlp/pychromecast; `prepare` roda `prune`, `update_ytdlp` (pip, até minutos 1 vez/dia) e monta as telas da TV (~5 s de CPU cada, só na primeira vez) **[medido: 4,7 s por tela]** | Primeira abertura lenta |
 | G3 | Montagem da interface | Cada botão e ícone é desenhado 4× maior no Pillow, reduzido e virado PNG em base64. Cache de até 800 imagens; `rebuild` (tema/idioma) refaz tudo | Trocar tema/idioma leva ~1 s; CPU ao passar o mouse **[estimado]** |
 | G4 | `Slider` da linha do tempo | Redesenha a barra a cada atualização (a cada 1 s) gerando imagens novas pelo Pillow | CPU contínua durante a reprodução **[estimado]** |
@@ -218,11 +224,34 @@ Limites conhecidos dos testes **[medido]**:
 | G14 | Servidor de arquivos | `http.server` com uma thread por conexão e leitura em blocos de 256 KB | Suficiente para 1 TV; não escala para muitas **[estimado]** |
 | G15 | Configuração | `save_cfg` grava o JSON inteiro (com até 2.000 itens de sessão e todas as playlists) a cada mudança e a cada 15 s tocando | Escrita repetida em disco **[estimado]** |
 
+### 9.1 Situação depois da otimização
+
+Máquina de referência: Windows 10 22H2, i7-9700, 32 GB, SSD SATA, 3.000 vídeos sintéticos no cache. Medianas.
+
+| # | Situação | Resultado |
+| --- | --- | --- |
+| G1 | Não mudou | `livingplay.py` continua um arquivo só (agora ~4.970 linhas) |
+| G2 | **Resolvido na parte que pesava** | Ferramentas prontas na abertura: 4,04 s → 0,84 a 0,94 s **[medido]**. Adiar imports (Pillow) ganharia menos de 90 ms: dispensado. As telas da TV levam ~2 s a frio, em segundo plano, e não atrasam a conexão |
+| G3 | Medido, não mexer | Cache de imagens sem custo medido |
+| G4 | Medido, não mexer | 1,7 ms por quadro novo e 0,44 ms por quadro repetido |
+| G5, G6 | Medido, não mexer | Sem custo medido em repouso |
+| G7, G8 | **Resolvido** | 200 buscas de vídeos ausentes: 2.713 ms → 9,7 ms. Contar a fila de 2.000: 21,1 s → 0,11 a 0,44 s. Limpeza sem nada a apagar: 1.703 ms → 66 ms. "Baixar a fila toda": CPU 96% → 0,6% de um núcleo; memória 77 → 81 MB **[medido]** |
+| G9 | **Parcial** | Pedido em primeiro plano com um adiantado baixando: espera 4,4 s → 1,0 s **[simulado]**. A pausa de 4–8 s e o download único foram mantidos (regra do projeto) |
+| G10 | Não mexido | Ideia testada no Linux (a 1 quadro por segundo, capa de 4 min leva 3,1 s contra 23,5 s) mas não validada numa TV real, então não foi publicada |
+| G11 | Medido, não mexer | Preencher a fila de 2.000: 50 ms. Abrir Arquivados com 3.000: ~0,34 s. A leitura da playlist em si não foi alterada |
+| G12 | **Resolvido (simulado)** | Reabrir com a TV conhecida ligada: conecta em menos de 1 ms em vez de esperar a busca (até 6 s). Guarda só o IP da rede local (`last_host`); se mudar, volta à busca de antes **[simulado]** |
+| G13, G14 | Não mexido | Sem medição que justifique |
+| G15 | Medido, não mexer | 21 ms a cada 15 s com sessão de 2.000 itens (0,14% de um núcleo) |
+
+Também melhorou, sem estar na lista original: a conversão de vídeo local lê o arquivo uma vez em vez de duas, e a trava de reprodução (`play_lock`) ficava presa por 1.878 ms ao tocar e agora fica 1,2 ms **[medido]**.
+
 ---
 
 ## 10. Oportunidades de melhoria
 
 ### 10.1 Desempenho
+
+**Situação:** feitos na otimização: 1 (índice do cache), 2 (ferramentas primeiro), 9 (reconexão rápida). Medidos e dispensados por não darem ganho perceptível: 3, 4, 5, 8, 10. Em aberto: 6 e 7 (7 precisa de teste na TV real).
 
 1. **Índice do cache em memória** (código do vídeo → caminho), atualizado nas criações e exclusões, no lugar de ler pasta e `.json` a cada consulta (G7, G8). Opcional: SQLite.
 2. **Iniciar sem bloquear:** importar yt-dlp e pychromecast só quando forem usados; mover `update_ytdlp` para depois que a janela abrir e só quando houver erro; gerar as telas da TV em segundo plano (G2).
@@ -257,10 +286,27 @@ Limites conhecidos dos testes **[medido]**:
 
 ## 11. Checklist para um prompt de otimização
 
+Uma rodada com este checklist já foi feita (resultado em `bench/RELATORIO-FINAL.md`). Serve de modelo para a próxima.
+
 Itens que uma rodada de otimização deveria pedir explicitamente, sem quebrar o que existe:
 
 - Manter: restrição à rede local, código de acesso, regras de exclusão, “não disfarçar nem trocar IP”, textos em PT e EN, gravação atômica, aceite dos termos.
 - Medir antes e depois: tempo de abertura, tempo até o primeiro vídeo tocar, CPU parado e tocando, tempo de abrir a aba Arquivados com 1.000 arquivos, tempo de ler uma playlist de 2.000 itens.
 - Priorizar G2, G7/G8, G9 e G4 (maior ganho percebido).
-- Exigir que os 23 roteiros de teste continuem passando e que os novos rodem no Windows.
+- Exigir que os 31 roteiros de teste continuem passando e que os novos rodem no Windows.
 - Validar no Chromecast real: conectar, desconectar, YouTube da TV, fim de vídeo, anúncio.
+
+---
+
+## 12. Pendências depois da otimização
+
+Nada disto foi feito ou verificado, e cada item tem dono:
+
+| Pendência | Quem resolve |
+| --- | --- |
+| Testar na **Chromecast real** o que a Fase 2 mudou (primeiro plano, reconexão, cliques rápidos). Roteiro em `bench/FASE-2.md` | André, na TV |
+| Medir o download e a união de áudio e vídeo com **links reais do YouTube** (item N) | Precisa de links autorizados por André |
+| Medir a **memória em 2 horas seguidas** (só 60 s foram medidos) | Rodar `bench/rodar-memoria.bat` por mais tempo |
+| **Fase 5**: pytest, ruff e CI no GitHub | Exige dependências de desenvolvimento novas e aprovação de André |
+| Primeira leitura de arquivos recém-criados continua lenta no Windows (p95 ~24 s). Suspeita: antivírus **[não investigado]** | Investigar se incomodar |
+| Codificador de placa de vídeo: Intel QSV não ganhou; NVENC da GTX 1050 falhou com "Invalid argument" (suspeita: driver antigo) | Descartado; só reabrir com driver novo |

@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay) -->
 # Relatório final da otimização (Fases 0 a 4)
 
-Base: Livingplay 3.5.1 (`b8a8689`). Branch: `perf/fase0` (nada foi enviado ao GitHub; `main` intocada).
+Base: Livingplay 3.5.1 (`b8a8689`). Publicado na `main` pelo pull request #1 (dezembro de 2026).
 Classificação: **CONFIRMADO** = medido; **PROVÁVEL** = lido no código; **HIPÓTESE** = não medido.
 Máquina de referência: Windows 10 22H2, i7-9700, 32 GB, SSD SATA. Dados sintéticos e TV simulada.
 
@@ -65,4 +65,4 @@ O codificador de placa (`hw_encode`) e a capa com menos quadros (`cover_fps`) fo
 
 Suíte completa com 28 roteiros passando e 2 sem resumo (`func2`, `stress13`, igual ao 3.5.1), incluindo `security21` (34/34). Os testes novos: `dif27`, `lookup28`, `clean29`, `ytdlp30`, `stress31`, `prio32`, `play33`, `reco34`, `leitura35`. Revisão do diff contra a seção 3: nenhuma alteração em código de acesso, cabeçalhos, limites, ritmo, limpeza de arquivos ou rede local.
 
-`docs/GUIA-TECNICO.md` não está no Git e não foi atualizado.
+`docs/GUIA-TECNICO.md` foi atualizado com estes resultados (seções 9.1 e 12).
