@@ -71,7 +71,7 @@ Resumo:
 
 ## Como funciona
 
-O resumo técnico (módulos, caminho de um vídeo do link até a TV, arquivos gravados no computador e modelo de segurança) está em [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md). O histórico de versões está em [`CHANGELOG.md`](CHANGELOG.md).
+O resumo técnico (módulos, caminho de um vídeo do link até a TV, arquivos gravados no computador e modelo de segurança) está em [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md). O guia técnico completo (arquitetura, fluxo de dados, gargalos e melhorias) está em [`docs/GUIA-TECNICO.md`](docs/GUIA-TECNICO.md). O histórico de versões está em [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Cookies (opcional, avançado)
 
