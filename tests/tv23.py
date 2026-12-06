@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Telas "Conectado" e "Desconectado" na TV, com uma TV simulada."""
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, tempfile, urllib.request
 
 S = tempfile.mkdtemp(prefix="tv_")
@@ -12,7 +13,7 @@ ff = imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp
 import tv_screens
 
-cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp = lambda *a: False; cp.App.discover = lambda s: None
+cp.ensure_tools = lambda: (ff, "deno"); cp.update_ytdlp=lambda *a, **k: False; cp.App.discover = lambda s: None
 cp.lan_ip = lambda *a: "127.0.0.1"
 RES, LOG = [], []
 

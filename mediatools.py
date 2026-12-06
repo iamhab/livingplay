@@ -156,15 +156,20 @@ def youtube_vtt(url, vid, lang, cache, base_opts):
     return got
 
 
-def video_codec(ffmpeg, path):
-    """Codec do vídeo ('h264', 'hevc'...) lido do arquivo, ou None."""
+def probe_codecs(ffmpeg, path):
+    """(codec do vídeo, codec do áudio) lidos do arquivo numa só chamada ao ffmpeg; None onde não houver."""
     try:
         err = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", path], capture_output=True, text=True,
                              creationflags=NOWIN, timeout=60).stderr
     except Exception:
-        return None
-    m = re.search(r"Video: (\w+)", err)
-    return m.group(1).lower() if m else None
+        return None, None
+    v, a = re.search(r"Video: (\w+)", err), re.search(r"Audio: (\w+)", err)
+    return (v.group(1).lower() if v else None), (a.group(1).lower() if a else None)
+
+
+def video_codec(ffmpeg, path):
+    """Codec do vídeo ('h264', 'hevc'...) lido do arquivo, ou None."""
+    return probe_codecs(ffmpeg, path)[0]
 
 
 LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"

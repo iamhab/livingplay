@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Livingplay - player e cache local para mídia na TV (compatível com Chromecast) ou no computador, com fila, linha do tempo e controle pelo celular."""
-import hashlib, hmac, json, os, queue, random, re, secrets, subprocess, sys, threading, time, traceback, urllib.parse
+import contextlib
+import hashlib, hmac, json, os, queue, random, re, secrets, stat, subprocess, sys, threading, time, traceback, urllib.parse
 # Versão instalada: o Python vem junto com o programa; diz ao Tk onde ficam as suas bibliotecas.
 _RT = os.path.dirname(os.path.abspath(sys.executable))
 for _n, _d in (("TCL_LIBRARY", "tcl8.6"), ("TK_LIBRARY", "tk8.6")):
@@ -50,6 +51,10 @@ class Blocked(Exception):
     pass
 
 
+class Preempted(Exception):
+    """O download foi interrompido de propósito (o que você pediu agora passa na frente); o .part fica guardado."""
+
+
 class Refused(Exception):
     """O download não deu certo, mas a TV talvez consiga tocar pelo aplicativo do YouTube dela."""
 
@@ -94,6 +99,7 @@ def sanitize_cfg(d):
         "cache": lambda v: isinstance(v, str) and 0 < len(v) < 260,
         "token": lambda v: isinstance(v, str) and 20 <= len(v) <= 100,
         "ip": lambda v: isinstance(v, str) and len(v) <= 64,
+        "last_host": lambda v: _local_ip(v),
         "fold": lambda v: isinstance(v, dict),
         "files_ui": lambda v: isinstance(v, dict),
         "session": lambda v: isinstance(v, dict) and isinstance(v.get("tracks", []), list),
@@ -128,6 +134,28 @@ def sanitize_cfg(d):
         except (TypeError, ValueError):
             out.pop("session")
     return out
+
+
+def _local_ip(v):
+    """Endereço IP da rede local (ou do próprio computador): o único tipo que o programa aceita guardar como TV."""
+    try:
+        import ipaddress
+        if not isinstance(v, str):
+            return False
+        a = ipaddress.ip_address(v)
+        return (a.is_private or a.is_loopback) and not a.is_multicast
+    except (ValueError, TypeError):
+        return False
+
+
+def probe_host(host, timeout=0.8):
+    """True se o aparelho responde na porta do Chromecast (8009)."""
+    import socket
+    try:
+        with socket.create_connection((host, 8009), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 def load_cfg():
@@ -192,26 +220,70 @@ def ensure_tools():
     return imageio_ffmpeg.get_ffmpeg_exe(), dn
 
 
-def update_ytdlp(force=False):
+class _YtGate:
+    """O yt-dlp não pode ser trocado enquanto alguém o usa: vários usam juntos; a atualização, sozinha."""
+
+    def __init__(self):
+        self.cv, self.users, self.updating = threading.Condition(), 0, False
+
+    @contextlib.contextmanager
+    def use(self):
+        with self.cv:
+            while self.updating:
+                self.cv.wait()
+            self.users += 1
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.users -= 1
+                self.cv.notify_all()
+
+    @contextlib.contextmanager
+    def update(self):
+        with self.cv:
+            while self.updating or self.users:  # espera uma folga, sem atrasar quem chega antes dela
+                self.cv.wait()
+            self.updating = True
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.updating = False
+                self.cv.notify_all()
+
+
+YTDLP = _YtGate()
+
+
+def update_ytdlp(force=False, on_start=None):
     """Atualiza o yt-dlp no máximo 1 vez a cada 24 h (o início do programa fica rápido e sem rede à toa)."""
     if getattr(sys, "frozen", False):
         return False
     stamp = os.path.join(HOME, "." + APP_SLUG + ".ytdlp")
-    try:
-        if not force and time.time() - os.path.getmtime(stamp) < 86400:
+
+    def fresh():
+        try:
+            return not force and time.time() - os.path.getmtime(stamp) < 86400
+        except OSError:
             return False
-    except OSError:
-        pass
-    try:
-        pip_install("yt-dlp[default]")
-        with open(stamp, "w") as f:
-            f.write(str(time.time()))
-        for m in [m for m in sys.modules if m.startswith("yt_dlp")]:
-            del sys.modules[m]
-        UPDATED["done"] = True
-        return True
-    except Exception:
+    if fresh():
         return False
+    with YTDLP.update():
+        if fresh():  # outra tarefa atualizou enquanto esta esperava
+            return False
+        try:
+            if on_start:
+                on_start()
+            pip_install("yt-dlp[default]")
+            with open(stamp, "w") as f:
+                f.write(str(time.time()))
+            for m in [m for m in sys.modules if m.startswith("yt_dlp")]:
+                del sys.modules[m]
+            UPDATED["done"] = True
+            return True
+        except Exception:
+            return False
 
 
 def common(deno_path=None):
@@ -274,9 +346,45 @@ def unsafe_dir(d):
     return False
 
 
+REPARSE = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT (Windows): atalho especial do sistema de arquivos
+
+
+def _scan(d):
+    """{nome: entrada} da pasta, numa passada só."""
+    with os.scandir(d) as it:
+        return {e.name: e for e in it}
+
+
+def _own_file(path, entry, real, fresh=False):
+    """Dados do arquivo se ele é um arquivo comum que está mesmo na pasta `real` (nunca um link); senão None.
+    `entry` é o que a listagem da pasta já sabe; sem ela, ou em caso especial, confere pelo caminho."""
+    try:
+        if entry is not None:
+            if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
+                return None
+            st = entry.stat(follow_symlinks=False)
+            if not getattr(st, "st_file_attributes", 0) & REPARSE:
+                # no Windows a listagem pode atrasar a data de um arquivo ainda sendo escrito
+                return os.stat(path) if fresh and os.name == "nt" else st
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.dirname(os.path.realpath(path)) != real:
+            return None
+        return os.stat(path)
+    except OSError:
+        return None
+
+
+_INVENTORY_LOCK = threading.Lock()  # leituras ao mesmo tempo multiplicam a memória usada
+
+
 def cache_inventory():
     """Lista SÓ o que este programa criou na pasta de vídeos (nunca toca em outros arquivos).
     Devolve {"videos": [...], "temp": [...]}, cada item = (caminho, tamanho, data)."""
+    flush_registrations()
+    with _INVENTORY_LOCK:
+        return _read_inventory()
+
+
+def _read_inventory():
     inv = {"videos": [], "temp": []}
     d = CFGS["cache"]
     if not os.path.isdir(d) or unsafe_dir(d):
@@ -286,28 +394,30 @@ def cache_inventory():
 
     def add(kind, name):
         p = os.path.join(d, name)
-        if p in seen or os.path.islink(p) or not os.path.isfile(p) or os.path.dirname(os.path.realpath(p)) != real:
+        if p in seen:
             return
-        seen.add(p)
-        st = os.stat(p)
-        inv[kind].append((p, st.st_size, st.st_mtime))
+        st = _own_file(p, entries.get(name), real, fresh=kind == "temp")
+        if st:
+            seen.add(p)
+            inv[kind].append((p, st.st_size, st.st_mtime))
+            if name in entries:
+                entries[name] = None  # já usada: solta a memória dela (o nome continua conhecido)
     try:
-        names = os.listdir(d)
+        entries = _scan(d)
     except OSError:
         return inv
-    for n in names:
+    for n, e in entries.items():
         m = JSON_RE.match(n)
         if not m:
             continue
         try:
-            with open(os.path.join(d, n), encoding="utf-8") as f:
-                data = json.load(f)
+            data = read_control(os.path.join(d, n), e.stat() if e else None)
             media = os.path.basename(data["path"])
             if not (isinstance(data.get("ctype"), str) and media and not media.startswith(".")):
                 continue  # não é um arquivo de controle deste programa: não mexe
         except Exception:
             continue
-        if not data.get("local") and media in names:
+        if not data.get("local") and media in entries:
             add("videos", media)
             add("videos", n)
         else:
@@ -316,17 +426,19 @@ def cache_inventory():
     if os.path.isdir(vd) and not os.path.islink(vd):
         rv = os.path.realpath(vd)
         try:
-            vnames = os.listdir(vd)
+            ventries = _scan(vd)
         except OSError:
-            vnames = []
-        for n in vnames:
+            ventries = {}
+        for n, e in ventries.items():
             m = VIS_RE.match(n)
+            if not m:
+                continue
             p = os.path.join(vd, n)
-            if m and not os.path.islink(p) and os.path.isfile(p) and os.path.dirname(os.path.realpath(p)) == rv:
-                st = os.stat(p)
+            st = _own_file(p, e, rv, fresh=bool(m.group(1)))
+            if st:
                 inv["temp" if m.group(1) else "videos"].append((p, st.st_size, st.st_mtime))
-    for n in names:
-        if n in ("",) or os.path.join(d, n) in seen:
+    for n in entries:
+        if os.path.join(d, n) in seen:
             continue
         if LOCAL_RE.match(n) or ((YT_RE.match(n) or NAMED_RE.match(n))
                                  and (n.endswith((".part", ".ytdl")) or re.search(r"\.f\d+\.", n))):
@@ -363,6 +475,7 @@ def display_title(path):
 def downloaded_files():
     """Tudo o que já está baixado (pasta de vídeos + pasta da versão antiga), sem tocar nos arquivos:
     lista de dicts {title, path, size, mtime, audio, json, id}, do mais recente para o mais antigo."""
+    flush_registrations()
     out, seen = [], set()
 
     def add(p, title, jpath, audio_hint, vid):
@@ -391,8 +504,7 @@ def downloaded_files():
             if not m:
                 continue
             try:
-                with open(os.path.join(d, n), encoding="utf-8") as f:
-                    j = json.load(f)
+                j = read_control(os.path.join(d, n))
                 if j.get("local") or not isinstance(j.get("ctype"), str):
                     continue
                 p = j["path"]
@@ -443,6 +555,7 @@ def rename_download(item, newname):
             except OSError:
                 pass
             raise
+    forget_index()
     return new
 
 
@@ -463,6 +576,8 @@ def delete_files(items, keep=()):
             pass
         except OSError as e:
             errs.append(str(e))
+    if n:
+        forget_index()
     return n, size, kept, errs
 
 
@@ -474,29 +589,57 @@ def fmt_size(b):
     return f"{int(b)} B"
 
 
+_PRUNE_LOCK = threading.Lock()
+
+
 def prune(keep=()):
-    """Mantém a pasta de vídeos dentro do limite escolhido: apaga os vídeos MAIS ANTIGOS criados por este programa."""
+    """Mantém a pasta de vídeos dentro do limite escolhido: apaga os vídeos MAIS ANTIGOS criados por este programa.
+    `keep` são os arquivos protegidos; pode ser uma função, consultada de novo na hora de apagar cada arquivo
+    (o que está tocando ou na fila pode ter mudado). Devolve o inventário já sem o que foi apagado, ou None."""
     limit = float(CFGS["max_gb"]) * 1024 ** 3
     if limit <= 0:
-        return
+        return None
+    norms = {}
+
+    def norm(p):
+        n = norms.get(p)
+        if n is None:
+            n = norms[p] = os.path.normcase(os.path.abspath(p))
+        return n
+
+    def remove(item):
+        """Apaga, a não ser que esteja protegido agora. Devolve True se o arquivo não existe mais."""
+        kept = keep() if callable(keep) else keep
+        if norm(item[0]) in {norm(k) for k in kept if k}:
+            return False
+        delete_files([item])
+        return not os.path.exists(item[0])
+
+    def drop(inv, kind, gone):
+        inv[kind] = [x for x in inv[kind] if x[0] not in gone]
+
     try:
-        inv = cache_inventory()
-        delete_files([x for x in inv["temp"] if time.time() - x[2] > 86400])  # sobras com mais de 1 dia
-        vids = sorted([x for x in inv["videos"] if not x[0].endswith(".json")], key=lambda x: x[2])
-        total = sum(x[1] for x in vids)
-        keepn = {os.path.normcase(os.path.abspath(k)) for k in keep if k}
-        removed = False
-        for p, sz, _ in vids:
-            if total <= limit:
-                break
-            if os.path.normcase(os.path.abspath(p)) not in keepn:
-                total -= sz
-                delete_files([(p, sz, 0)])
-                removed = True
-        if removed:  # o arquivo de controle de um vídeo apagado não serve para mais nada
-            delete_files([x for x in cache_inventory()["temp"] if JSON_RE.match(os.path.basename(x[0]))])
+        with _PRUNE_LOCK:
+            inv = cache_inventory()
+            old = [x for x in inv["temp"] if time.time() - x[2] > 86400]  # sobras com mais de 1 dia
+            drop(inv, "temp", {x[0] for x in old if remove(x)})
+            vids = sorted([x for x in inv["videos"] if not x[0].endswith(".json")], key=lambda x: x[2])
+            total = sum(x[1] for x in vids)
+            removed = False
+            for item in vids:
+                if total <= limit:
+                    break
+                if remove(item):
+                    total -= item[1]
+                    removed = True
+            if removed:  # o arquivo de controle de um vídeo apagado não serve para mais nada
+                inv = cache_inventory()
+                orphans = [x for x in inv["temp"] if JSON_RE.match(os.path.basename(x[0]))]
+                drop(inv, "temp", {x[0] for x in orphans if remove(x)})
+            return inv
     except Exception:
         log(traceback.format_exc())
+        return None
 
 
 def trim_visuals(keep=None):
@@ -545,31 +688,138 @@ def _cache_dirs():
     return ds
 
 
+_CONTROL = {}  # caminho do arquivo de controle -> (data, tamanho, conteúdo)
+
+
+def read_control(path, st=None):
+    """Conteúdo de um arquivo de controle, relido só quando ele muda. Erros de leitura ou formato sobem."""
+    st = st or os.stat(path)
+    hit = _CONTROL.get(path)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        j = hit[2]
+    else:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        if len(_CONTROL) > 50000:
+            _CONTROL.clear()
+        _CONTROL[path] = (st.st_mtime_ns, st.st_size, j)
+    return dict(j) if isinstance(j, dict) else j
+
+
 def _load_json(d, name):
     try:
-        with open(os.path.join(d, name), encoding="utf-8") as f:
-            j = json.load(f)
+        j = read_control(os.path.join(d, name))
         if isinstance(j, dict) and os.path.isfile(j["path"]):
-            os.utime(j["path"])
             return j
     except Exception:
         pass
     return None
 
 
-_LS = {}
+def mark_used(path):
+    """Marca a mídia como usada agora (a limpeza apaga primeiro as mais antigas). Só ao tocar: consultar o
+    cache não altera arquivo nenhum."""
+    try:
+        os.utime(path)
+    except OSError:
+        pass
 
 
-def _names(d):
-    """Lista da pasta, relida só quando a pasta muda (procurar vídeo por vídeo numa fila grande fica rápido)."""
-    st = os.stat(d)
-    k = os.path.normcase(os.path.abspath(d))
-    hit = _LS.get(k)
-    if hit and hit[0] == st.st_mtime_ns and time.time() - hit[2] < 30:
-        return hit[1]
-    names = sorted(os.listdir(d))
-    _LS[k] = (st.st_mtime_ns, names, time.time())
-    return names
+_PENDING = {}  # (pasta, código) -> {nome do controle ainda não gravado: dados}, dos vídeos achados soltos
+_PENDING_LOCK = threading.Lock()
+
+
+def flush_registrations():
+    """Grava, em lote, os arquivos de controle dos vídeos soltos que as consultas acharam, para a contagem,
+    a limpeza e a lista de baixados enxergarem esses vídeos."""
+    with _PENDING_LOCK:
+        if not _PENDING:
+            return
+        main = os.path.normcase(os.path.abspath(CFGS["cache"]))
+        todo = list(_PENDING.items())
+        _PENDING.clear()
+        for d, name, info in [(d, name, info) for (d, _), new in todo for name, info in new.items()]:
+            jp = os.path.join(d, name)
+            # a pasta pode ter mudado, o vídeo sumido, ou um download ter gravado um controle melhor
+            if (os.path.normcase(os.path.abspath(d)) != main or not os.path.isfile(info["path"])
+                    or _load_json(d, name)):
+                continue
+            tmp = jp + ".tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(info, f, ensure_ascii=False)
+                os.replace(tmp, jp)
+            except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        forget_index()
+
+
+_INDEX = {}  # pasta -> (data da pasta, quando foi lida, nomes, controles por código, soltos por código)
+_INDEX_GEN = [0]
+
+
+def forget_index():
+    """O programa gravou ou apagou algo na pasta: a próxima consulta relê."""
+    _INDEX_GEN[0] += 1
+    _INDEX.clear()
+
+
+def _index(d):
+    """Índice da pasta, montado numa passada só e refeito quando a pasta muda (procurar vídeo por vídeo numa
+    fila grande fica rápido, e saber que um vídeo NÃO está baixado não custa nada)."""
+    mtime = os.stat(d).st_mtime_ns
+    now = time.time()
+    hit = _INDEX.get(d)
+    # pasta alterada há instantes: a data pode não mudar numa segunda alteração, então relê
+    if hit and hit[0] == mtime and now - hit[1] < 30 and abs(hit[1] - mtime / 1e9) > 0.05:
+        return hit
+    gen = _INDEX_GEN[0]
+    names = os.listdir(d)
+    controls, loose = {}, {}
+    for n in names:
+        if n.endswith(".json"):
+            i = n.find(".video")
+            while i > 0:
+                controls.setdefault(n[:i], []).append(n)
+                i = n.find(".video", i + 1)
+            continue
+        stem, dot, ext = n.rpartition(".")
+        ext = dot + ext.lower()
+        if not stem or (ext not in VIDEO_EXT and ext not in AUDIO_EXT):
+            continue
+        loose.setdefault(stem, []).append((n, ext))  # "código.ext"
+        if stem.endswith("]"):  # "Título [código].ext"
+            i = stem.find(" [")
+            while i >= 0:
+                loose.setdefault(stem[i + 2:-1], []).append((n, ext))
+                i = stem.find(" [", i + 1)
+    hit = (mtime, now, frozenset(names), controls, loose)
+    if gen == _INDEX_GEN[0]:
+        _INDEX[d] = hit
+    return hit
+
+
+def folders_stamp():
+    """Muda quando algo é criado, renomeado ou apagado nas pastas de vídeos."""
+    out = [_INDEX_GEN[0]]
+    for d in _cache_dirs():
+        try:
+            out.append((d, os.stat(d).st_mtime_ns))
+        except OSError:
+            out.append((d, None))
+    return tuple(out)
+
+
+def file_size(path):
+    """Tamanho de um arquivo comum; -1 se não existe (pode ter sido apagado neste instante)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return -1
+    return st.st_size if stat.S_ISREG(st.st_mode) else -1
 
 
 def _cached(vid, mode):
@@ -580,49 +830,55 @@ def _cached(vid, mode):
     audio = mode == "audio"
     for d in _cache_dirs():
         try:
-            names = _names(d)
+            _, _, names, controls, loose = _index(d)
         except OSError:
             continue
-        order = [f"{vid}.{mode}.json"] + [n for n in names if not audio and n != f"{vid}.{mode}.json"
-                                          and n.startswith(vid + ".video") and n.endswith(".json")]
-        for n in order:
-            j = _load_json(d, n)
+        pending = _PENDING.get((d, vid), {})  # ainda não gravado: vale como se já estivesse na pasta
+        exact = f"{vid}.{mode}.json"
+        others = () if audio else sorted({n for n in (*controls.get(vid, ()), *list(pending))
+                                          if n != exact and n.startswith(vid + ".video")})
+        for n in (exact, *others):
+            j = _load_json(d, n) if n in names else None
             if j:
                 return j
+            j = pending.get(n)
+            if j and os.path.isfile(j["path"]):
+                return dict(j)
         exts = AUDIO_EXT if audio else VIDEO_EXT
         found = []
-        for n in names:
-            m = re.fullmatch(r"(?:.* \[" + re.escape(vid) + r"\]|" + re.escape(vid) + r")\.(\w+)", n)
+        for n, ext in loose.get(vid, ()):
             p = os.path.join(d, n)
-            if m and ("." + m.group(1).lower()) in exts and os.path.isfile(p) and os.path.getsize(p) > 1024:
-                found.append((exts.index("." + m.group(1).lower()), p))
+            if ext in exts and file_size(p) > 1024:
+                found.append((exts.index(ext), p))
         if found:
             p = sorted(found)[0][1]
             info = {"path": p, "title": display_title(p),
                     "duration": None, "height": None, "ctype": ctype_for(p, audio),
                     "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", "artist": ""}
             if os.path.normcase(os.path.abspath(d)) == os.path.normcase(os.path.abspath(CFGS["cache"])):
-                try:  # registra, para a contagem e a limpeza da pasta enxergarem este vídeo
-                    with open(os.path.join(d, f"{vid}.{mode}.json"), "w", encoding="utf-8") as f:
-                        json.dump(info, f, ensure_ascii=False)
-                except OSError:
-                    pass
-            os.utime(p)
+                with _PENDING_LOCK:  # gravado depois, em lote (flush_registrations)
+                    _PENDING.setdefault((d, vid), {})[f"{vid}.{mode}.json"] = dict(info)
             return info
     return None
 
 
-def _download(url, ffmpeg, deno_path, mode, progress=None):
-    import yt_dlp
+PREEMPT_UNTIL = 90  # % já baixado a partir do qual vale mais terminar do que interromper
+
+
+def _download(url, ffmpeg, deno_path, mode, progress=None, stop=None):
     os.makedirs(CFGS["cache"], exist_ok=True)
     audio = mode == "audio"
     fmt = fmt_for(mode)
 
     def hook(d):
-        if progress and d.get("status") == "downloading":
+        if d.get("status") == "downloading":
             tot = d.get("total_bytes") or d.get("total_bytes_estimate")
-            if tot:
-                progress(int(d.get("downloaded_bytes", 0) * 100 / tot))
+            pct = int(d.get("downloaded_bytes", 0) * 100 / tot) if tot else 0
+            if progress and tot:
+                progress(pct)
+            if stop and pct < PREEMPT_UNTIL and stop():
+                from yt_dlp.utils import DownloadCancelled
+                raise type("PreemptedDownload", (Preempted, DownloadCancelled), {})("preempted")
     live = []
 
     def no_live(info, *, incomplete=False):  # transmissão ao vivo não termina de baixar nunca
@@ -636,8 +892,10 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
                 progress_hooks=[hook], noprogress=True, match_filter=no_live)
     if not audio:
         opts["merge_output_format"] = "mp4"
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=True)
+    with YTDLP.use():
+        import yt_dlp
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=True)
     if live:
         raise RuntimeError("LP_LIVE: " + T("err_live"))
     path = (info.get("requested_downloads") or [{}])[0].get("filepath")
@@ -654,10 +912,11 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
          "thumb": info.get("thumbnail"), "artist": info.get("artist") or info.get("uploader") or ""}
     with open(os.path.join(CFGS["cache"], f"{info['id']}.{mode}.json"), "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False)
+    forget_index()
     return d
 
 
-def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None):
+def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None, stop=None):
     """Devolve a mídia já baixada. Se ela já está na pasta, não pede nada ao site."""
     vid = vid or video_id(url)
     c = _cached(vid, mode) if vid else None
@@ -665,7 +924,9 @@ def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None
         return c
     pace()
     try:
-        return _download(url, ffmpeg, deno_path, mode, progress)
+        return _download(url, ffmpeg, deno_path, mode, progress, stop)
+    except Preempted:
+        raise
     except Exception as e:
         # atualizar o yt-dlp resolve mudanças do site; não resolve bloqueio, vídeo removido nem falta de rede
         if UPDATED["done"] or yt_guard.classify(e) not in ("other", "refused"):
@@ -674,25 +935,29 @@ def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None
         if on_update:
             on_update()
         if update_ytdlp():
-            return _download(url, ffmpeg, deno_path, mode, progress)
+            return _download(url, ffmpeg, deno_path, mode, progress, stop)
         raise
 
 
 _CODEC = {}
 
 
-def codec_of(ffmpeg, path):
-    """Codec do vídeo, lido uma vez por arquivo (ler de novo a cada tela travaria o programa com muitos arquivos)."""
+def codecs_of(ffmpeg, path):
+    """(vídeo, áudio) lidos uma vez por arquivo (ler de novo a cada tela travaria o programa com muitos arquivos)."""
     try:
         st = os.stat(path)
     except OSError:
-        return None
+        return None, None
     k = (path, st.st_mtime, st.st_size)
     if k not in _CODEC:
         if len(_CODEC) > 2000:
             _CODEC.clear()
-        _CODEC[k] = mediatools.video_codec(ffmpeg, path) if ffmpeg else None
+        _CODEC[k] = mediatools.probe_codecs(ffmpeg, path) if ffmpeg else (None, None)
     return _CODEC[k]
+
+
+def codec_of(ffmpeg, path):
+    return codecs_of(ffmpeg, path)[0]
 
 
 def prepare_local(path, ffmpeg, convert=True):
@@ -712,15 +977,13 @@ def prepare_local(path, ffmpeg, convert=True):
         if not convert:
             return None
         os.makedirs(CFGS["cache"], exist_ok=True)
-        probe = subprocess.run([ffmpeg, "-hide_banner", "-i", path], capture_output=True,
-                               text=True, creationflags=NOWIN).stderr
-        v = re.search(r"Video: (\w+)", probe)
-        a = re.search(r"Audio: (\w+)", probe)
+        vc, ac = codecs_of(ffmpeg, path)  # já lido ao decidir se tocava direto: não lê de novo
+        v, a = vc, ac
         cmd = [ffmpeg, "-loglevel", "error", "-y", "-i", path, "-map", "0:v:0?", "-map", "0:a:0?"]
         if v:
-            if v.group(1) == "h264":
+            if v == "h264":
                 cmd += ["-c:v", "copy"]
-            elif v.group(1) == "hevc" and hevc_ok:
+            elif v == "hevc" and hevc_ok:
                 cmd += ["-c:v", "copy", "-tag:v", "hvc1"]
             else:
                 cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
@@ -728,13 +991,14 @@ def prepare_local(path, ffmpeg, convert=True):
             if norm:
                 cmd += ["-af", mediatools.LOUDNORM, "-c:a", "aac", "-b:a", "192k"]
             else:
-                cmd += ["-c:a", "copy"] if a.group(1) in ("aac", "mp3") else ["-c:a", "aac", "-b:a", "192k"]
+                cmd += ["-c:a", "copy"] if a in ("aac", "mp3") else ["-c:a", "aac", "-b:a", "192k"]
         tmp = out + ".part.mp4"
         r = subprocess.run(cmd + ["-movflags", "+faststart", tmp], capture_output=True,
                            text=True, creationflags=NOWIN)
         if r.returncode != 0:
             raise RuntimeError(T("err_convert", e=r.stderr[-200:]))
         os.replace(tmp, out)
+        forget_index()
     return {"path": out, "title": title, "ctype": "video/mp4", "local": True}
 
 
@@ -742,12 +1006,13 @@ def load_tracks(url, deno_path=None):
     """Devolve (lista de faixas, posição inicial). Link sem 'list=' vira 1 faixa."""
     if "list=" not in url:
         return [{"id": video_id(url), "title": url, "url": url}], 0
-    import yt_dlp
     opts = common(deno_path)
     limit = MIX_MAX if yt_guard.list_id(url).startswith("RD") else PLAYLIST_MAX
     opts.update(extract_flat="in_playlist", playlistend=limit)
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=False)
+    with YTDLP.use():
+        import yt_dlp
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=False)
     tracks = []
     for e in (info.get("entries") or []):
         if not e or e.get("title") in GONE_TITLES:  # privados e apagados: nem pede ao site
@@ -1353,6 +1618,7 @@ class App(tk.Tk):
         self.yt_follow = None  # acompanhamento quando a própria TV está tocando pelo YouTube
         self.new_downloads = set()  # vídeos baixados desde que o programa abriu (para perguntar ao fechar)
         self.tv_gens = {}
+        self.play_gen, self.fg_wait, self._fg_lock, self._tl = 0, 0, threading.Lock(), threading.local()
         self._asking = self._delete_new = False
         self.latency, self.adjust = 2.0, float(self.cfg.get("adjust", 0))
         self.lookahead = int(self.cfg.get("lookahead", 3))
@@ -1367,6 +1633,8 @@ class App(tk.Tk):
         self.vis_lock, self.vis_failed = threading.Lock(), set()
         self.space_level, self.space_nums = 0, None
         self._dl_lock, self._dl_busy, self._dl_again = threading.Lock(), False, False
+        self._clean_lock, self._clean_busy, self._clean_again = threading.Lock(), False, False
+        self.cur_screen = self.next_path = ""  # protegidos da limpeza
         self.q = queue.Queue()
         self.status_state, self.now_state = ("st_starting", {}, "orange"), None
         self.log_lines, self.msg_view, self.queue_name, self.vol_val, self.cur_dev = [], None, "", 50, ""
@@ -2695,9 +2963,8 @@ class App(tk.Tk):
 
     def prepare(self):
         self.delete_pending()
-        prune()
-        update_ytdlp()
-        self.get_tools()
+        self.get_tools()  # primeiro o que permite usar o programa; limpeza e atualização vêm depois
+        self.request_cleanup()
         if self.target == "pc" and not self.cast:
             self.cast = self.get_pcdev()
             self.set_status("st_pc", "green")
@@ -2707,6 +2974,7 @@ class App(tk.Tk):
                 self.screen_files("disconnected")
             except Exception:
                 log("telas da TV: " + traceback.format_exc())
+        update_ytdlp(on_start=lambda: self.msg(T("updating_yt")))
 
     def get_pcdev(self):
         if not self.pcdev:
@@ -2775,6 +3043,8 @@ class App(tk.Tk):
         self.stop_browser()
         ip = self.cfg.get("ip", "").strip()
         casts, hosts = [], ([ip] if ip else [])
+        if not hosts and how == "auto" and self.fast_reconnect():
+            return
         if not hosts:
             try:
                 casts, self.browser = pychromecast.get_chromecasts(timeout=6)
@@ -2806,6 +3076,45 @@ class App(tk.Tk):
         want = self.cfg.get("last") if self.cfg.get("last") in names else names[0]
         self.ui(lambda: self.combo.set(want))
         self.connect(want, how=how)
+
+    def fast_reconnect(self):
+        """Ao abrir: tenta a última TV pelo endereço guardado, com tempo curto, antes da busca completa (que espera
+        até 6 s). Só vale se o aparelho responder E tiver o mesmo nome da última TV; senão segue a busca normal."""
+        host, last = self.cfg.get("last_host"), self.cfg.get("last")
+        if not host or not last or not _local_ip(host) or not probe_host(host):
+            return False
+        try:
+            c = self.direct(host)
+            c.wait(timeout=4)
+            if (c.name or "") != last:
+                try:
+                    c.disconnect(timeout=2)
+                except Exception:
+                    pass
+                return False
+        except Exception:
+            log("reconexão rápida falhou:\n" + traceback.format_exc())
+            return False
+        self.devices = {last: c}
+        self.ui(self.fill_devices)
+        self.ui(lambda: self.combo.set(last))
+        self.connect(last, how="auto")
+        self.bg(self.discover_others)  # completa a lista com as outras TVs, sem mexer na conexão
+        return True
+
+    def discover_others(self):
+        try:
+            import pychromecast
+            casts, self.browser = pychromecast.get_chromecasts(timeout=6)
+        except Exception:
+            return
+        for c in casts:
+            try:
+                nm = c.name or f"Chromecast ({c.cast_info.host})"
+            except Exception:
+                continue
+            self.devices.setdefault(nm, c)
+        self.ui(self.fill_devices)
 
     def fill_devices(self):
         names = sorted(self.devices)
@@ -2895,6 +3204,12 @@ class App(tk.Tk):
                     cast._watcher = Watcher(self, cast)
                     cast.media_controller.register_status_listener(cast._watcher)
                 self.cfg["last"] = name
+                try:
+                    h = cast.cast_info.host
+                    if _local_ip(h):
+                        self.cfg["last_host"] = h
+                except Exception:
+                    pass
                 save_cfg(self.cfg)
                 self.cur_dev = name
                 self.set_online(True)
@@ -3015,6 +3330,7 @@ class App(tk.Tk):
                 tracks = list(self.tracks)
                 n = len(tracks)
                 ready = sum(1 for t in tracks if (os.path.isfile(t["path"]) if t.get("path") else self.offline_info(t)))
+                flush_registrations()
                 txt = T("dl_count", r=ready, n=n) if n else ""
             except Exception:
                 log(traceback.format_exc())
@@ -3030,11 +3346,19 @@ class App(tk.Tk):
         limit = float(CFGS["max_gb"]) * 1024 ** 3
         if limit <= 0:
             return False
+        sig = (mkey(), tuple(map(tkey, self.tracks)), folders_stamp())
+        memo = getattr(self, "_queue_bytes", None)
+        # chamado a cada ciclo do download em lote: só percorre a fila de novo se ela ou as pastas mudaram
+        # (os 30 s cobrem arquivos do usuário mexidos fora das pastas de vídeos)
+        if memo and memo[0] == sig and time.time() - memo[1] < 30:
+            return memo[2] > limit
         total = 0
         for t in self.tracks:
             inf = self.offline_info(t)
-            if inf and os.path.isfile(inf["path"]):
-                total += os.path.getsize(inf["path"])
+            if inf:
+                total += max(0, file_size(inf["path"]))
+        flush_registrations()
+        self._queue_bytes = (sig, time.time(), total)
         return total > limit
 
     def stop_bulk(self, why):
@@ -3102,7 +3426,19 @@ class App(tk.Tk):
                 if not quiet and p // 25 != last["b"]:
                     last["b"] = p // 25
                     self.msg(T("downloading", p=p))
-            with self.fetch_lock:
+            gen = getattr(self._tl, "gen", None)
+            with self._fg_lock:
+                self.fg_wait += 0 if quiet else 1
+            try:
+                self.fetch_lock.acquire()
+            finally:
+                with self._fg_lock:
+                    self.fg_wait -= 0 if quiet else 1
+            try:
+                if gen is not None and gen != self.play_gen:
+                    raise Preempted()  # você já pediu outra coisa: não baixa o que ficou para trás
+                if quiet and self.fg_wait > 0:
+                    raise Preempted()  # alguém espera para tocar agora: o adiantado fica para depois
                 inf = self.offline_info(t)
                 if not inf:
                     if self.pause_dl.paused():  # outro download foi bloqueado enquanto este esperava a vez
@@ -3110,9 +3446,13 @@ class App(tk.Tk):
                     try:
                         inf = fetch_video(t["url"], t.get("id"), self.tools[0], self.tools[1],
                                           mkey(), prog,
-                                          lambda: self.msg(T("updating_yt")))
+                                          lambda: self.msg(T("updating_yt")),
+                                          (lambda: self.fg_wait > 0) if quiet else
+                                          (lambda: gen is not None and gen != self.play_gen))
                         self.pause_dl.success()
                         self.new_downloads.add(inf["path"])
+                    except Preempted:
+                        raise
                     except Exception as e:
                         kind = yt_guard.classify(e)
                         if kind == "block":
@@ -3123,6 +3463,8 @@ class App(tk.Tk):
                         if kind == "refused":
                             self.note_block(refusal=True)
                         raise Refused(str(e))
+            finally:
+                self.fetch_lock.release()
         self.cache[k] = inf
         return inf
 
@@ -3176,41 +3518,70 @@ class App(tk.Tk):
         self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=title) + " · " + T("via_tv_youtube"))
 
     def play_index(self, i, start=0):
-        with self.play_lock:
-            device = self.cast
-            if not device or self.closing:
+        """Toca o item i. Só o envio do comando à TV fica sob play_lock; baixar, converter e gerar capa/legenda
+        acontecem fora dela, e cada pedido novo (ou parar, desconectar, fechar) invalida o anterior pelo número
+        de geração, que então descarta o que já tinha preparado sem tocar."""
+        device = self.cast
+        if not device or self.closing:
+            return
+        with self._fg_lock:
+            self.play_gen += 1
+            gen = self.play_gen
+        self._tl.gen = gen
+        try:
+            self._play_index(i, start, device, gen)
+        except Preempted:
+            pass  # chegou um pedido mais novo enquanto este baixava
+        finally:
+            self._tl.gen = None
+
+    def _play_index(self, i, start, device, gen):
+        def stale():
+            return self.cast is not device or self.closing or gen != self.play_gen
+
+        self.claim(device)
+        self.yt_follow = None
+        offline_only, tried, last_err, in_a_row = False, 0, "", 0
+        while 0 <= i < len(self.tracks) and tried < len(self.tracks):
+            if stale():  # desconectou, fechou, parou ou pediram outra coisa no meio do caminho
                 return
-            self.claim(device)
-            self.yt_follow = None
-            offline_only, tried, last_err, in_a_row = False, 0, "", 0
-            while 0 <= i < len(self.tracks) and tried < len(self.tracks):
-                if self.cast is not device or self.closing:  # desconectou ou fechou no meio do caminho
+            tried += 1
+            t = self.tracks[i]
+            try:
+                self.armed = False
+                if offline_only:
+                    info = self.offline_info(t)
+                    if not info:
+                        i += 1
+                        continue
+                else:
+                    self.msg(T("preparing_item", i=i + 1, n=len(self.tracks), t=t["title"]))
+                    info = self.source_for(t)
+                if stale():
                     return
-                tried += 1
-                t = self.tracks[i]
-                try:
-                    self.armed = False
-                    if offline_only:
-                        info = self.offline_info(t)
-                        if not info:
-                            i += 1
-                            continue
-                    else:
-                        self.msg(T("preparing_item", i=i + 1, n=len(self.tracks), t=t["title"]))
-                        info = self.source_for(t)
-                    if self.cast is not device or self.closing:
-                        return
-                    if info is None:
-                        try:
+                if info is None:
+                    try:
+                        with self.play_lock:
+                            if stale():
+                                return
                             self.play_on_tv_youtube(i, t, start)
+                        return
+                    except Exception:
+                        # no modo "sempre pela TV" ainda resta baixar; nos outros o download já foi tentado
+                        if CFGS.get("yt_mode") != "direct" or t.get("list"):
+                            raise
+                        log(traceback.format_exc())
+                        info = self.get_info(t)
+                        if stale():
                             return
-                        except Exception:
-                            # no modo "sempre pela TV" ainda resta baixar; nos outros o download já foi tentado
-                            if CFGS.get("yt_mode") != "direct" or t.get("list"):
-                                raise
-                            log(traceback.format_exc())
-                            info = self.get_info(t)
-                    screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
+                screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
+                sub = None if screen or info["ctype"].startswith("audio") else self.subs_for(t)
+                if stale():
+                    return
+                self.cur_screen, self.next_path = screen or "", info["path"]  # a limpeza não pode apagar
+                with self.play_lock:
+                    if stale():
+                        return
                     stream = self.server.url_for(screen or info["path"], self.cast.cast_info.host)
                     mc = self.cast.media_controller
                     device._lp_used = True
@@ -3221,13 +3592,14 @@ class App(tk.Tk):
                     if ctype.startswith("audio"):
                         kw["metadata"] = {"metadataType": 3, "title": info["title"],
                                           "artist": info.get("artist", "")}
-                    sub = None if screen or ctype.startswith("audio") else self.subs_for(t)
                     if sub:
                         kw.update(subtitles=self.server.url_for(sub, self.cast.cast_info.host),
                                   subtitles_lang=mediatools.CAST_LANG[CFGS["subs"]], subtitles_mime="text/vtt")
                     t0 = time.time()
                     mc.play_media(stream, ctype, **kw)
                     mc.block_until_active(timeout=30)
+                    if not info.get("local"):
+                        mark_used(info["path"])  # arquivos do usuário nunca são alterados
                     if sub:
                         try:
                             mc.enable_subtitle(1)
@@ -3243,31 +3615,35 @@ class App(tk.Tk):
                     self.ui(lambda i=i: (self.select_row(i), self.render_now()))
                     self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=info["title"])
                              + (f" · {info['height']}p" if info.get("height") else ""))
-                    prune({info["path"], screen or ""} | {x["path"] for x in self.cache.values()}
-                          | {x.get("path") or "" for x in list(self.tracks)})
                     trim_visuals(screen)
-                    self.refresh_usage()
+                self.request_cleanup()  # fora da trava: o próximo comando não espera a limpeza
+                return
+            except Blocked:
+                offline_only = True
+                i += 1
+            except Preempted:
+                raise
+            except Exception as e:
+                if stale():
                     return
-                except Blocked:
+                log(traceback.format_exc())
+                last_err = str(e)[:200]
+                self.msg(T("play_fail", t=t["title"], e=last_err[:150]))
+                self.failed.add(tkey(t))
+                i += 1
+                in_a_row += 1
+                # sem rede, ou muitas falhas seguidas: para, em vez de pedir a fila inteira ao site
+                if yt_guard.classify(e) == "network":
                     offline_only = True
-                    i += 1
-                except Exception as e:
-                    log(traceback.format_exc())
-                    last_err = str(e)[:200]
-                    self.msg(T("play_fail", t=t["title"], e=last_err[:150]))
-                    self.failed.add(tkey(t))
-                    i += 1
-                    in_a_row += 1
-                    # sem rede, ou muitas falhas seguidas: para, em vez de pedir a fila inteira ao site
-                    if yt_guard.classify(e) == "network":
-                        offline_only = True
-                    elif in_a_row >= 5:
-                        break
-            if offline_only and self.pause_dl.paused():
-                hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
-                self.msg(T("stopped_blocked", h=hora))
-            else:
-                self.msg(T("stopped_none", e=last_err or T("unknown")))
+                elif in_a_row >= 5:
+                    break
+        if stale():
+            return
+        if offline_only and self.pause_dl.paused():
+            hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
+            self.msg(T("stopped_blocked", h=hora))
+        else:
+            self.msg(T("stopped_none", e=last_err or T("unknown")))
 
     def subs_for(self, t):
         """Legenda (WebVTT) do item, no idioma escolhido em Ajustes; None se desligada ou se não existir."""
@@ -3278,8 +3654,9 @@ class App(tk.Tk):
             if t.get("path"):
                 return mediatools.local_vtt(t["path"], lang, CFGS["cache"], self.tools[0])
             if t.get("url") and not self.pause_dl.paused():
-                return mediatools.youtube_vtt(t["url"], t.get("id") or video_id(t["url"]), lang, CFGS["cache"],
-                                              common(self.tools[1]))
+                with YTDLP.use():
+                    return mediatools.youtube_vtt(t["url"], t.get("id") or video_id(t["url"]), lang, CFGS["cache"],
+                                                  common(self.tools[1]))
         except Exception as e:
             if yt_guard.classify(e) == "block":
                 self.note_block()
@@ -3399,6 +3776,8 @@ class App(tk.Tk):
 
     def stop(self):
         self.armed, self.yt_follow = False, None
+        with self._fg_lock:
+            self.play_gen += 1  # o que ainda estava sendo preparado para tocar deixa de valer
         m = self.mc()
         m and self.bg(m.stop)
 
@@ -3885,13 +4264,38 @@ class App(tk.Tk):
         limit = float(CFGS["max_gb"]) * 1024 ** 3
         return used, limit, (int(used * 100 / limit) if limit > 0 else None)
 
-    def refresh_usage(self):
-        """Recalcula (em segundo plano) quanto espaço os vídeos ocupam e avisa quando a pasta enche (50, 75, 90, 100%)."""
+    def protected_files(self):
+        """O que a limpeza não pode apagar, conforme a fila e o que está tocando AGORA."""
+        return ({self.cur_path, self.cur_screen, self.next_path} | {x["path"] for x in list(self.cache.values())}
+                | {x.get("path") or "" for x in list(self.tracks)})
+
+    def request_cleanup(self):
+        """Limpeza da pasta e novo cálculo do espaço em segundo plano; pedidos seguidos viram um só."""
+        with self._clean_lock:
+            if self._clean_busy:
+                self._clean_again = True
+                return
+            self._clean_busy, self._clean_again = True, False
+
+        def work():
+            inv = prune(self.protected_files)
+            if not self.closing:
+                self.refresh_usage(inv)
+            with self._clean_lock:
+                self._clean_busy = False
+                again = self._clean_again
+            if again and not self.closing:
+                self.request_cleanup()
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh_usage(self, snapshot=None):
+        """Recalcula (em segundo plano) quanto espaço os vídeos ocupam e avisa quando a pasta enche (50, 75, 90, 100%).
+        `snapshot`: inventário que acabou de ser lido, para não ler a pasta de novo."""
         def work():
             if unsafe_dir(CFGS["cache"]):
                 txt, nums = T("usage_unsafe"), None
             else:
-                inv = cache_inventory()
+                inv = snapshot or cache_inventory()
                 v = [x for x in inv["videos"] if not x[0].endswith(".json")]
                 nums = self.space_numbers(inv)
                 txt = T("usage_fmt", v=fmt_size(nums[0]), nv=len(v),
@@ -4426,8 +4830,8 @@ class App(tk.Tk):
                         if online:
                             self.pause_dl.count_background()
                         self.get_info(t, quiet=True)
-                    except Blocked:
-                        pass
+                    except (Blocked, Preempted):
+                        pass  # Preempted: você pediu algo agora; este continua depois, de onde parou
                     except Refused as e:
                         self.failed.add(tkey(t))
                         if not (self.direct_ok() and CFGS.get("yt_mode") != "download"):  # senão a TV toca
@@ -4438,6 +4842,7 @@ class App(tk.Tk):
                     self.update_dl()
                     self.refresh_usage()
                     break
+                flush_registrations()
                 if not did and not self.bulk and self.cast and visuals is not None and self.idx + 1 < n:
                     nx = self.offline_info(self.tracks[self.idx + 1])
                     if nx and nx.get("ctype", "").startswith("audio"):

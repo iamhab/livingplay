@@ -49,6 +49,15 @@ Levantamento de licenças feito em 2026-11-17 (versões conferidas de novo em 20
 
 Os textos completos das licenças estão nos arquivos de cada pacote instalado (pasta `site-packages/<pacote>-<versão>.dist-info/`) e nos repositórios acima.
 
+## Só para desenvolvimento / Development only
+
+Usadas apenas em `tests/` e `bench/`, instaladas à parte; o programa não depende delas e o repositório não as distribui. / *Used only by tests and benchmarks; not required by the program.*
+
+| Pacote | Licença | Origem |
+|---|---|---|
+| playwright (e o Chromium que ele baixa) | Apache-2.0 (Chromium: BSD e outras) | https://github.com/microsoft/playwright-python |
+| py-spy | MIT | https://github.com/benfred/py-spy |
+
 ## Marcas / Trademarks
 
 Chromecast, Google e YouTube são marcas de seus respectivos titulares. Este programa não é afiliado, patrocinado nem endossado por eles. / Chromecast, Google and YouTube are trademarks of their respective owners. This program is not affiliated with, sponsored or endorsed by them.

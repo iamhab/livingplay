@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, shutil, subprocess, urllib.request, urllib.error
 import tempfile; S=tempfile.mkdtemp(prefix="tv_")
 H=f"{S}/hf2"; shutil.rmtree(H,ignore_errors=True); os.makedirs(H)
@@ -15,7 +16,7 @@ mk("aula dois.mp4",["-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortes
 subprocess.run([ff,"-y","-loglevel","error","-f","lavfi","-i","sine=frequency=330:duration=3",f"{M}/podcast.mp3"],check=True)
 import livingplay as cp
 from i18n import T
-cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None
+cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None
 _orig=cp.ensure_tools
 cp.ensure_tools=lambda:(ff,"deno")
 app=cp.App(); RES=[]
@@ -131,7 +132,7 @@ threading.Thread(target=steps,daemon=True).start(); app.mainloop()
 # ---- segunda execução: tudo continua lá?
 import importlib
 importlib.reload(cp); from i18n import LANG
-cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None; cp.ensure_tools=lambda:(ff,"deno")
+cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None; cp.ensure_tools=lambda:(ff,"deno")
 app2=cp.App()
 r=[LANG["v"]=="en", app2.theme=="Claro", cp.CFGS["mode"]=="audio", cp.CFGS["max_gb"]==5.0, str(cp.CFGS["quality"])=="720", len(app2.cfg["session"]["tracks"])==3]
 print(("OK     " if all(r) else "FALHOU ")+"reabrir o programa mantém idioma/tema/modo/limite/qualidade/sessão", r)

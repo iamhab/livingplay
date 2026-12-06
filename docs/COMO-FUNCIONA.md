@@ -37,7 +37,7 @@ Nada é enviado ao autor. Não há conta, telemetria nem servidor externo do pro
 ## Caminho de um vídeo, do link até a TV
 
 1. Você cola um link. Só endereços `http(s)` comuns são aceitos.
-2. O programa procura o vídeo **já baixado**, sem consultar o site, pelo código do vídeo: primeiro o arquivo de controle (`<código>.<modo>.json`), depois arquivos soltos com o código no nome (`Título [código].mp4` ou o formato antigo `<código>.mp4`), também na pasta da versão antiga.
+2. O programa procura o vídeo **já baixado**, sem consultar o site, pelo código do vídeo: primeiro o arquivo de controle (`<código>.<modo>.json`), depois arquivos soltos com o código no nome (`Título [código].mp4` ou o formato antigo `<código>.mp4`), também na pasta da versão antiga. A busca usa um índice em memória de cada pasta (refeito quando a pasta muda) e não altera nada; o arquivo de controle de um vídeo achado solto é gravado depois, em lote.
 3. Se não achar, o yt-dlp baixa com o nome `Título [código].ext`. Há um intervalo entre pedidos ao site, e o programa **não disfarça pedidos nem troca o IP**: se o site bloquear, os downloads param (15 min, 45 min, 2 h, 6 h se repetir). No Chromecast, no modo automático, a TV então toca o vídeo pelo aplicativo do YouTube dela e o computador não baixa nada.
 4. Opcional: volume uniforme (`loudnorm`) e legenda no idioma escolhido.
 5. O servidor de arquivos registra o arquivo com um **código aleatório** e passa à TV um endereço `http://<IP do PC>:<porta>/f/<código>/<nome>`. A TV busca o arquivo com pedidos parciais (Range), o que permite pular para qualquer ponto.
@@ -70,7 +70,7 @@ Ao fechar, se algo foi baixado desde a abertura, o programa pergunta se deve exc
 - O programa só apaga o que **ele mesmo criou**: arquivos com arquivo de controle próprio, sobras de download reconhecíveis (`.part`, `.ytdl`, `.fNNN`), conversões `local_*.mp4` e telas em `visuals/`.
 - Arquivos que você colocou na pasta aparecem em Arquivados, mas **nunca** entram nas limpezas automáticas nem no “Excluir todos”. Só saem se você excluir um por um, com confirmação.
 - Pastas sensíveis (raiz do disco, pasta do usuário, Windows, Arquivos de Programas, ProgramData) são recusadas como pasta de cache.
-- O limite de espaço apaga primeiro os vídeos usados há mais tempo e nunca o que está tocando ou está na fila.
+- O limite de espaço apaga primeiro os vídeos baixados ou tocados há mais tempo (consultar a pasta não conta como uso) e nunca o que está tocando ou está na fila; isso é conferido de novo na hora de apagar cada arquivo. A limpeza depois de cada faixa roda em segundo plano.
 
 ## Servidores locais e segurança
 
@@ -90,13 +90,20 @@ Ao fechar, se algo foi baixado desde a abertura, o programa pergunta se deve exc
 ## Desempenho e estabilidade
 
 - Tudo o que pode demorar (download, conversão, leitura de pastas, contagem da fila, uso de espaço) roda em segundo plano. A interface só é alterada pela thread principal, por uma fila de tarefas lida a cada 100 ms.
-- A leitura do codec de cada arquivo é guardada em memória, e a lista da pasta só é relida quando a pasta muda.
+- A leitura do codec e dos arquivos de controle é guardada em memória, e o índice da pasta só é refeito quando ela muda.
+- Na abertura, as ferramentas são liberadas antes da limpeza e da atualização diária do yt-dlp; a atualização nunca acontece enquanto o yt-dlp está em uso.
 - A janela aparece já montada (sem “desenhar aos poucos”) e as janelas secundárias abrem no lugar certo, sem piscar.
 - Ao fechar, a janela some na hora, a sessão é salva e a busca de TVs tem no máximo 2 s para parar.
 
+## Tocar sem esperar (Fase 2)
+
+- **Um item de cada vez, o pedido de agora na frente:** só um download corre por vez. Se um pedido seu chega durante um download adiantado, o adiantado é interrompido (o `.part` fica guardado) e continua depois; downloads com 90% ou mais terminam. Ritmo, intervalo entre pedidos e limite por hora não mudam.
+- **`play_lock` só para o comando à TV:** `play_index` prepara o item (baixar, converter, capa, legenda) fora da trava, com um número de geração. Pedir outro item, parar, desconectar, trocar de TV ou fechar invalida a geração; o que ficou pronto depois disso é descartado sem tocar.
+- **Abertura:** com um endereço de TV guardado (`last_host`, só rede local), o programa tenta essa TV primeiro (porta 8009, 0,8 s) e confere o nome; só então a busca completa roda, em segundo plano, para completar a lista.
+
 ## Testes
 
-Os testes ficam em `tests/` e usam uma TV simulada. **Cuidado no Windows:** eles isolam os dados pela variável `HOME`, que o Python do Windows não usa; rodados direto, podem mexer nas suas configurações reais. Rode num usuário de teste ou redirecione `os.path.expanduser`. Precisam de Python 3.11+, Tkinter, Pillow, imageio-ffmpeg e, para alguns, Playwright com Chromium. No Linux, rode com tela virtual:
+Os testes ficam em `tests/` e usam uma TV simulada. Todo roteiro importa `tests/_isolate.py` antes do programa, que redireciona a pasta do usuário (inclusive no Windows, onde `HOME` não vale) e recusa acesso aos dados reais; `tests/iso26.py` prova isso. `python tests/_run_all.py PASTA` roda todos. Precisam de Python 3.11+, Tkinter, Pillow, imageio-ffmpeg e, para alguns, Playwright com Chromium. No Linux, rode com tela virtual:
 
 ```
 xvfb-run -a python tests/files20.py
@@ -116,4 +123,4 @@ Cada teste imprime `RESULTADO n / n` no fim (alguns só listam `OK`/`FALHOU`).
 
 ## English summary
 
-Livingplay is a **Python + Tkinter** desktop app. The screen has step 1 (connect the TV) above the tabs and a ☰ Menu for rarely used items. Only if the user turns on "Skip ads automatically" (off by default, not included in settings backups), while the TV plays through its own YouTube app the program sends `SKIP_AD` periodically; on exit it asks whether to delete videos downloaded in that session. On Windows the tests are not isolated by `HOME`, so do not run them with your real user data. Links go through **yt-dlp** into a size-limited cache folder (files named `Title [id].ext`, plus a `<id>.<mode>.json` control file); local files are used directly or converted with ffmpeg. A local HTTP server hands files to a **Chromecast** (via PyChromecast) or to an Edge/Chrome app-mode window, using a random per-file token and Range support. A second local server serves the **phone remote** page, protected by a 24-character access code (constant-time compare, lockout after 8 failures, local-network IPs only, security headers/CSP, request limits, socket timeouts, exclusive port binding on Windows). The access code can be renewed at any time. The program only deletes files it created; user files in the folder are never part of automatic cleanup. Slow work runs in background threads; the UI is only touched from the main thread through a task queue. Settings are written atomically and validated on load. Tests in `tests/` use a simulated TV (run under `xvfb-run` on Linux). If you publish a modified version, rename it, replace the icon and remember that **you are responsible for your version**.
+Livingplay is a **Python + Tkinter** desktop app. The screen has step 1 (connect the TV) above the tabs and a ☰ Menu for rarely used items. Only if the user turns on "Skip ads automatically" (off by default, not included in settings backups), while the TV plays through its own YouTube app the program sends `SKIP_AD` periodically; on exit it asks whether to delete videos downloaded in that session. Links go through **yt-dlp** into a size-limited cache folder (files named `Title [id].ext`, plus a `<id>.<mode>.json` control file); local files are used directly or converted with ffmpeg. A local HTTP server hands files to a **Chromecast** (via PyChromecast) or to an Edge/Chrome app-mode window, using a random per-file token and Range support. A second local server serves the **phone remote** page, protected by a 24-character access code (constant-time compare, lockout after 8 failures, local-network IPs only, security headers/CSP, request limits, socket timeouts, exclusive port binding on Windows). The access code can be renewed at any time. The program only deletes files it created; user files in the folder are never part of automatic cleanup. Slow work runs in background threads; the UI is only touched from the main thread through a task queue. Settings are written atomically and validated on load. Tests in `tests/` use a simulated TV and are isolated from your real data by `tests/_isolate.py`, also on Windows (run under `xvfb-run` on Linux). If you publish a modified version, rename it, replace the icon and remember that **you are responsible for your version**.

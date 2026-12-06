@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, tempfile
 D=tempfile.mkdtemp(prefix="tv_"); os.environ["CP_DPI"]="120"; os.environ["HOME"]=D+"/h"; os.makedirs(os.environ["HOME"],exist_ok=True)
 json.dump({"lang":"pt","terms_ok":2},open(os.environ["HOME"]+"/.livingplay.json","w"))
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg; ff=imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp, dialogs
-cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None
+cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None
 app=cp.App(); R=[]
 def onmain(fn):
     box={}; ev=threading.Event()
@@ -51,7 +52,7 @@ def steps():
         os.remove(c+"/abcdefghijk.video720.json")
         r=cp._cached("abcdefghijk","video720")
         ok("acha vídeo baixado pelo código mesmo sem json", r and r["path"].endswith("Meu vídeo [abcdefghijk].mp4") and r["title"]=="Meu vídeo", r)
-        ok("registra de novo o json", os.path.exists(c+"/abcdefghijk.video720.json"))
+        getattr(cp,"flush_registrations",lambda:None)(); ok("registra de novo o json (gravado em lote)", os.path.exists(c+"/abcdefghijk.video720.json"))
         l=cp.downloaded_files(); t={x["title"] for x in l}
         ok("lista mostra títulos limpos, sem código", t=={"Meu vídeo","Faixa","cdefghijklm","Meu filme"}, t)
         # ---- aba

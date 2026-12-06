@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Segurança e robustez: configuração estragada, páginas, servidores locais, código de acesso, limpeza e registro."""
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, threading, time, json, tempfile, socket, http.client
 D=tempfile.mkdtemp(prefix="tv_"); os.environ["CP_DPI"]="120"; os.environ["HOME"]=D+"/h"; os.makedirs(os.environ["HOME"],exist_ok=True)
 # configuração estragada de propósito: o programa tem que abrir mesmo assim
@@ -10,7 +11,7 @@ json.dump({"lang":"pt","terms_ok":2,"max_gb":"abc","adjust":"nan","lookahead":"x
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import imageio_ffmpeg; ff=imageio_ffmpeg.get_ffmpeg_exe()
 import livingplay as cp, dialogs
-cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda:True; cp.App.discover=lambda s:None
+cp.ensure_tools=lambda:(ff,"deno"); cp.update_ytdlp=lambda *a, **k: True; cp.App.discover=lambda s:None
 R=[]
 def ok(n,c,x=""): R.append(bool(c)); print(("OK     " if c else "FALHOU ")+n,x,flush=True)
 app=cp.App()

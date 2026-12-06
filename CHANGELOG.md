@@ -1,5 +1,21 @@
 # Histórico de versões / Changelog
 
+## Não lançado / Unreleased
+
+- **Testes:** isolamento dos dados do usuário (`tests/_isolate.py`), necessário no Windows, onde `HOME` não vale; prova em `tests/iso26.py`; executor `tests/_run_all.py`.
+- **Medições:** pasta `bench/` com dados sintéticos e linha de base reproduzível.
+- **Muito mais rápido com muitos vídeos guardados:** procurar o que já está baixado usa um índice da pasta; contar a fila, calcular o espaço usado e “Baixar a fila toda” deixaram de ocupar um núcleo do processador (números em `bench/FASE-1.md`).
+- **Próximo comando sem espera:** a limpeza da pasta depois de cada faixa roda em segundo plano.
+- **Abertura:** os componentes ficam prontos antes da limpeza e da atualização diária do yt-dlp.
+- **Corrigido:** só consultar a pasta mudava a data dos vídeos (e com isso a ordem da limpeza e de “Arquivados”). Agora a data muda quando o vídeo toca.
+- **Corrigido:** um vídeo do computador convertido há mais de um dia podia ser apagado pela limpeza mesmo tocando ou na fila.
+- **Corrigido:** a atualização do yt-dlp podia trocar o componente enquanto outra tarefa o usava.
+- **Corrigido:** erro quando um vídeo era apagado no instante em que o programa o procurava.
+- **O que você pede passa na frente do download adiantado:** o adiantado é interrompido (o `.part` fica guardado) e continua depois de onde parou. Continua um download por vez; ritmo, intervalo e limite por hora não mudaram.
+- **Tocar sem prender a trava:** baixar, converter e gerar capa/legenda acontecem fora do `play_lock`; pedir outro item, parar, desconectar, trocar de TV ou fechar descarta a preparação que ficou para trás.
+- **Abrir mais rápido:** o programa tenta a última TV pelo endereço guardado (`last_host`, só rede local) e confere o nome; a busca completa roda depois só para completar a lista.
+- **Conversão de vídeo do computador:** o arquivo é lido uma vez (antes duas).
+
 ## 3.5.1 — 2026-12-01
 
 - **Aceite expresso dos termos:** na primeira execução o programa só abre depois de marcar “Li e aceito” e clicar em “Aceitar e continuar”. Fechar a janela ou “Sair” é recusa. Quem já usava verá os termos de novo (versão 2).

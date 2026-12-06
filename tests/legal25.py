@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 André Habib - Livingplay (https://github.com/iamhab/livingplay)
 """Proteções legais: aceite expresso dos termos e "Pular anúncio" desligado por padrão."""
+import _isolate  # noqa: F401 - isola os dados do usuário; tem de vir antes de importar o programa
 import os, sys, tempfile, json
 
 S = tempfile.mkdtemp(prefix="tv_")
@@ -12,7 +13,7 @@ import terms
 from app_info import TERMS_VERSION
 
 cp.CFGS["cache"] = os.path.join(S, "videos")
-cp.ensure_tools = lambda: ("ffmpeg", "deno"); cp.update_ytdlp = lambda *a: False; cp.App.discover = lambda s, how="auto": None
+cp.ensure_tools = lambda: ("ffmpeg", "deno"); cp.update_ytdlp=lambda *a, **k: False; cp.App.discover = lambda s, how="auto": None
 RES = []
 
 
