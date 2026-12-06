@@ -95,6 +95,13 @@ Ao fechar, se algo foi baixado desde a abertura, o programa pergunta se deve exc
 - A janela aparece já montada (sem “desenhar aos poucos”) e as janelas secundárias abrem no lugar certo, sem piscar.
 - Ao fechar, a janela some na hora, a sessão é salva e a busca de TVs tem no máximo 2 s para parar.
 
+## Tocar sem esperar (Fase 2)
+
+- **Um item de cada vez, o pedido de agora na frente:** só um download corre por vez. Se um pedido seu chega durante um download adiantado, o adiantado é interrompido (o `.part` fica guardado) e continua depois; downloads com 90% ou mais terminam. Ritmo, intervalo entre pedidos e limite por hora não mudam.
+- **`play_lock` só para o comando à TV:** `play_index` prepara o item (baixar, converter, capa, legenda) fora da trava, com um número de geração. Pedir outro item, parar, desconectar, trocar de TV ou fechar invalida a geração; o que ficou pronto depois disso é descartado sem tocar.
+- **Abertura:** com um endereço de TV guardado (`last_host`, só rede local), o programa tenta essa TV primeiro (porta 8009, 0,8 s) e confere o nome; só então a busca completa roda, em segundo plano, para completar a lista.
+- **Opções avançadas na configuração (sem tela):** `hw_encode` (codificador H.264 da placa de vídeo, desligado), `cover_fps` (quadros por segundo da capa, padrão 10).
+
 ## Testes
 
 Os testes ficam em `tests/` e usam uma TV simulada. Todo roteiro importa `tests/_isolate.py` antes do programa, que redireciona a pasta do usuário (inclusive no Windows, onde `HOME` não vale) e recusa acesso aos dados reais; `tests/iso26.py` prova isso. `python tests/_run_all.py PASTA` roda todos. Precisam de Python 3.11+, Tkinter, Pillow, imageio-ffmpeg e, para alguns, Playwright com Chromium. No Linux, rode com tela virtual:

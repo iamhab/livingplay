@@ -11,6 +11,11 @@
 - **Corrigido:** um vídeo do computador convertido há mais de um dia podia ser apagado pela limpeza mesmo tocando ou na fila.
 - **Corrigido:** a atualização do yt-dlp podia trocar o componente enquanto outra tarefa o usava.
 - **Corrigido:** erro quando um vídeo era apagado no instante em que o programa o procurava.
+- **O que você pede passa na frente do download adiantado:** o adiantado é interrompido (o `.part` fica guardado) e continua depois de onde parou. Continua um download por vez; ritmo, intervalo e limite por hora não mudaram.
+- **Tocar sem prender a trava:** baixar, converter e gerar capa/legenda acontecem fora do `play_lock`; pedir outro item, parar, desconectar, trocar de TV ou fechar descarta a preparação que ficou para trás.
+- **Abrir mais rápido:** o programa tenta a última TV pelo endereço guardado (`last_host`, só rede local) e confere o nome; a busca completa roda depois só para completar a lista.
+- **Conversão de vídeo do computador:** o arquivo é lido uma vez (antes duas). Opção `hw_encode` (desligada) usa o codificador da placa de vídeo, detectado com teste real, com volta ao libx264 se falhar; `bench/rodar-hw.bat` mede tempo, tamanho e qualidade no seu PC.
+- **Capa:** opção `cover_fps` (padrão 10, como antes) para gerar mais depressa; só vale mudar depois de testar numa TV real.
 
 ## 3.5.1 — 2026-12-01
 
