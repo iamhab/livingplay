@@ -327,7 +327,7 @@ def _probe_audio(ffmpeg, path):
 
 
 def build(ffmpeg, audio_path, out_path, style, title, artist, brand, kicker, art_url=None, progress=None,
-          cancelled=lambda: False, timeout=None):
+          cancelled=lambda: False, timeout=None, fps=10):
     """Cria o vídeo da tela (style = 'cover'). Devolve True se deu certo."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     art = embedded_art(audio_path) or fetch_art(art_url)
@@ -340,9 +340,9 @@ def build(ffmpeg, audio_path, out_path, style, title, artist, brand, kicker, art
     codec, secs = _probe_audio(ffmpeg, audio_path)
     acodec = ["-c:a", "copy"] if codec in ("aac", "mp3") else ["-c:a", "aac", "-b:a", "192k"]
     tmp = out_path + ".part.mp4"
-    cmd = [ffmpeg, "-loglevel", "error", "-y", "-loop", "1", "-framerate", "10", "-i", png, "-i", audio_path,
+    cmd = [ffmpeg, "-loglevel", "error", "-y", "-loop", "1", "-framerate", str(fps), "-i", png, "-i", audio_path,
            "-map", "0:v", "-map", "1:a:0", "-c:v", "libx264", "-tune", "stillimage", "-preset", "veryfast",
-           "-crf", "26", "-r", "10", "-g", "20", "-pix_fmt", "yuv420p"] + acodec + (
+           "-crf", "26", "-r", str(fps), "-g", str(2 * fps), "-pix_fmt", "yuv420p"] + acodec + (
            ["-t", f"{secs:.2f}"] if secs else ["-shortest"]) + [
            "-progress", "pipe:1", "-nostats", "-movflags", "+faststart", tmp]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=NOWIN)

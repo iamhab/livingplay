@@ -68,4 +68,17 @@ ok("e voltou ao libx264 quando falhou, com arquivo válido", mt.video_codec(ff, 
 ok("a placa que falhou não é tentada de novo", mt._HW[ff] is None)
 cp.CFGS["hw_encode"] = False
 ok("sem a opção ligada nunca usa placa", cp.sanitize_cfg({"hw_encode": "x"}).get("hw_encode") is None)
+ok("cover_fps validado (1 a 30)", cp.sanitize_cfg({"cover_fps": 2}).get("cover_fps") == 2 and "cover_fps" not in cp.sanitize_cfg({"cover_fps": 99}) and "cover_fps" not in cp.sanitize_cfg({"cover_fps": "x"}))
+import visuals
+au = S + "/a.m4a"
+subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=d=6", "-c:a", "aac", au], check=True)
+res = {}
+for fps in (10, 2):
+    out = S + f"/cap{fps}.mp4"
+    good = visuals.build(ff, au, out, "cover", "Titulo", "Artista", "Livingplay", "TOCANDO", fps=fps)
+    err = subprocess.run([ff, "-hide_banner", "-i", out], capture_output=True, text=True).stderr
+    import re as _re
+    d = _re.search(r"Duration: (\d+):(\d+):([\d.]+)", err)
+    res[fps] = (good, round(int(d.group(2)) * 60 + float(d.group(3)), 1), "h264" in err)
+ok("capa a 10 e a 2 fps: mesma duração do áudio e h264", res[10][0] and res[2][0] and res[10][1] == res[2][1] == 6.0 and res[10][2] and res[2][2], res)
 print("RESULTADO", sum(RES), "/", len(RES))

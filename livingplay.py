@@ -107,13 +107,13 @@ def sanitize_cfg(d):
     for k, ok in rules.items():
         if k in out and not ok(out[k]):
             out.pop(k)
-    for k, lo, hi in (("max_gb", 0.0, 100000.0), ("adjust", -10.0, 10.0), ("lookahead", 1, 20)):
+    for k, lo, hi in (("max_gb", 0.0, 100000.0), ("adjust", -10.0, 10.0), ("lookahead", 1, 20), ("cover_fps", 1, 30)):
         if k in out:
             try:
                 v = float(out[k])
                 if v != v or not lo <= v <= hi:
                     raise ValueError
-                out[k] = int(v) if k == "lookahead" else v
+                out[k] = int(v) if k in ("lookahead", "cover_fps") else v
             except (TypeError, ValueError):
                 out.pop(k)
     for k in ("norm", "hevc", "cookies_file", "native_frame", "terms_ok", "tv_screens", "hw_encode"):
@@ -3718,7 +3718,7 @@ class App(tk.Tk):
                 dur = info.get("duration") or 0
                 ok = visuals.build(self.tools[0], info["path"], out, style, title, artist, APP_NAME, T("vis_kicker"),
                                    art_url=info.get("thumb"), progress=prog, cancelled=lambda: self.closing,
-                                   timeout=max(240, dur * 3))
+                                   timeout=max(240, dur * 3), fps=CFGS.get("cover_fps", 10))
                 if not ok:
                     self.vis_failed.add(out)
                     log("visuals: " + visuals.LAST_ERR[0])
