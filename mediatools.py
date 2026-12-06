@@ -172,42 +172,6 @@ def video_codec(ffmpeg, path):
     return probe_codecs(ffmpeg, path)[0]
 
 
-_HW = {}
-
-
-def hw_encoder(ffmpeg):
-    """Nome do codificador H.264 de placa de vídeo que funciona de verdade neste computador (h264_nvenc, h264_qsv
-    ou h264_amf), ou None. Cada um é testado codificando um quadro de teste, porque estar listado no ffmpeg não
-    quer dizer que a placa ou o driver o aceitem. Resultado guardado: o teste roda uma vez por execução."""
-    if ffmpeg in _HW:
-        return _HW[ffmpeg]
-    found = None
-    for name in ("h264_nvenc", "h264_qsv", "h264_amf"):
-        try:
-            r = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-                                "color=c=black:s=640x360:r=25:d=0.4", "-c:v", name, "-pix_fmt", "yuv420p",
-                                "-f", "null", "-"], capture_output=True, creationflags=NOWIN, timeout=20)
-            if r.returncode == 0:
-                found = name
-                break
-        except Exception:
-            continue
-    _HW[ffmpeg] = found
-    return found
-
-
-def h264_args(encoder=None):
-    """Argumentos de vídeo para recodificar em H.264 com qualidade parecida (equivalente a crf 23)."""
-    if encoder == "h264_nvenc":
-        return ["-c:v", encoder, "-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-pix_fmt", "yuv420p"]
-    if encoder == "h264_qsv":
-        return ["-c:v", encoder, "-preset", "veryfast", "-global_quality", "23", "-pix_fmt", "nv12"]
-    if encoder == "h264_amf":
-        return ["-c:v", encoder, "-quality", "speed", "-rc", "cqp", "-qp_i", "23", "-qp_p", "23",
-                "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
-
-
 LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
 
 

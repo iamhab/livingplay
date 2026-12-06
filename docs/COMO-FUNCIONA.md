@@ -100,7 +100,6 @@ Ao fechar, se algo foi baixado desde a abertura, o programa pergunta se deve exc
 - **Um item de cada vez, o pedido de agora na frente:** só um download corre por vez. Se um pedido seu chega durante um download adiantado, o adiantado é interrompido (o `.part` fica guardado) e continua depois; downloads com 90% ou mais terminam. Ritmo, intervalo entre pedidos e limite por hora não mudam.
 - **`play_lock` só para o comando à TV:** `play_index` prepara o item (baixar, converter, capa, legenda) fora da trava, com um número de geração. Pedir outro item, parar, desconectar, trocar de TV ou fechar invalida a geração; o que ficou pronto depois disso é descartado sem tocar.
 - **Abertura:** com um endereço de TV guardado (`last_host`, só rede local), o programa tenta essa TV primeiro (porta 8009, 0,8 s) e confere o nome; só então a busca completa roda, em segundo plano, para completar a lista.
-- **Opções avançadas na configuração (sem tela):** `hw_encode` (codificador H.264 da placa de vídeo, desligado), `cover_fps` (quadros por segundo da capa, padrão 10).
 
 ## Testes
 

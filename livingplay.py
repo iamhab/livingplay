@@ -116,7 +116,7 @@ def sanitize_cfg(d):
                 out[k] = int(v) if k == "lookahead" else v
             except (TypeError, ValueError):
                 out.pop(k)
-    for k in ("norm", "hevc", "cookies_file", "native_frame", "terms_ok", "tv_screens", "hw_encode"):
+    for k in ("norm", "hevc", "cookies_file", "native_frame", "terms_ok", "tv_screens"):
         if k in out and not isinstance(out[k], (bool, int)):
             out.pop(k)
     pls = out.get("playlists")
@@ -980,16 +980,13 @@ def prepare_local(path, ffmpeg, convert=True):
         vc, ac = codecs_of(ffmpeg, path)  # já lido ao decidir se tocava direto: não lê de novo
         v, a = vc, ac
         cmd = [ffmpeg, "-loglevel", "error", "-y", "-i", path, "-map", "0:v:0?", "-map", "0:a:0?"]
-        enc = None
         if v:
             if v == "h264":
                 cmd += ["-c:v", "copy"]
             elif v == "hevc" and hevc_ok:
                 cmd += ["-c:v", "copy", "-tag:v", "hvc1"]
             else:
-                # placa de vídeo só se estiver ligada em Ajustes (hw_encode) e o teste real passar; senão libx264
-                enc = mediatools.hw_encoder(ffmpeg) if CFGS.get("hw_encode") else None
-                cmd += mediatools.h264_args(enc)
+                cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
         if a:
             if norm:
                 cmd += ["-af", mediatools.LOUDNORM, "-c:a", "aac", "-b:a", "192k"]
@@ -998,17 +995,6 @@ def prepare_local(path, ffmpeg, convert=True):
         tmp = out + ".part.mp4"
         r = subprocess.run(cmd + ["-movflags", "+faststart", tmp], capture_output=True,
                            text=True, creationflags=NOWIN)
-        if r.returncode != 0 and enc:  # a placa falhou neste arquivo: refaz com o codificador de sempre
-            log(f"{enc} falhou, usando libx264:\n{r.stderr[-300:]}")
-            mediatools._HW[ffmpeg] = None
-            i = cmd.index("-c:v")
-            j = i + 2
-            while j < len(cmd) and cmd[j] in ("-preset", "-rc", "-cq", "-b:v", "-pix_fmt", "-global_quality", "-quality",
-                                              "-qp_i", "-qp_p"):
-                j += 2
-            cmd = cmd[:i] + mediatools.h264_args(None) + cmd[j:]
-            r = subprocess.run(cmd + ["-movflags", "+faststart", tmp], capture_output=True,
-                               text=True, creationflags=NOWIN)
         if r.returncode != 0:
             raise RuntimeError(T("err_convert", e=r.stderr[-200:]))
         os.replace(tmp, out)
