@@ -99,6 +99,7 @@ def sanitize_cfg(d):
         "cache": lambda v: isinstance(v, str) and 0 < len(v) < 260,
         "token": lambda v: isinstance(v, str) and 20 <= len(v) <= 100,
         "ip": lambda v: isinstance(v, str) and len(v) <= 64,
+        "last_host": lambda v: _local_ip(v),
         "fold": lambda v: isinstance(v, dict),
         "files_ui": lambda v: isinstance(v, dict),
         "session": lambda v: isinstance(v, dict) and isinstance(v.get("tracks", []), list),
@@ -133,6 +134,28 @@ def sanitize_cfg(d):
         except (TypeError, ValueError):
             out.pop("session")
     return out
+
+
+def _local_ip(v):
+    """Endereço IP da rede local (ou do próprio computador): o único tipo que o programa aceita guardar como TV."""
+    try:
+        import ipaddress
+        if not isinstance(v, str):
+            return False
+        a = ipaddress.ip_address(v)
+        return (a.is_private or a.is_loopback) and not a.is_multicast
+    except (ValueError, TypeError):
+        return False
+
+
+def probe_host(host, timeout=0.8):
+    """True se o aparelho responde na porta do Chromecast (8009)."""
+    import socket
+    try:
+        with socket.create_connection((host, 8009), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 def load_cfg():
@@ -3018,6 +3041,8 @@ class App(tk.Tk):
         self.stop_browser()
         ip = self.cfg.get("ip", "").strip()
         casts, hosts = [], ([ip] if ip else [])
+        if not hosts and how == "auto" and self.fast_reconnect():
+            return
         if not hosts:
             try:
                 casts, self.browser = pychromecast.get_chromecasts(timeout=6)
@@ -3049,6 +3074,45 @@ class App(tk.Tk):
         want = self.cfg.get("last") if self.cfg.get("last") in names else names[0]
         self.ui(lambda: self.combo.set(want))
         self.connect(want, how=how)
+
+    def fast_reconnect(self):
+        """Ao abrir: tenta a última TV pelo endereço guardado, com tempo curto, antes da busca completa (que espera
+        até 6 s). Só vale se o aparelho responder E tiver o mesmo nome da última TV; senão segue a busca normal."""
+        host, last = self.cfg.get("last_host"), self.cfg.get("last")
+        if not host or not last or not _local_ip(host) or not probe_host(host):
+            return False
+        try:
+            c = self.direct(host)
+            c.wait(timeout=4)
+            if (c.name or "") != last:
+                try:
+                    c.disconnect(timeout=2)
+                except Exception:
+                    pass
+                return False
+        except Exception:
+            log("reconexão rápida falhou:\n" + traceback.format_exc())
+            return False
+        self.devices = {last: c}
+        self.ui(self.fill_devices)
+        self.ui(lambda: self.combo.set(last))
+        self.connect(last, how="auto")
+        self.bg(self.discover_others)  # completa a lista com as outras TVs, sem mexer na conexão
+        return True
+
+    def discover_others(self):
+        try:
+            import pychromecast
+            casts, self.browser = pychromecast.get_chromecasts(timeout=6)
+        except Exception:
+            return
+        for c in casts:
+            try:
+                nm = c.name or f"Chromecast ({c.cast_info.host})"
+            except Exception:
+                continue
+            self.devices.setdefault(nm, c)
+        self.ui(self.fill_devices)
 
     def fill_devices(self):
         names = sorted(self.devices)
@@ -3138,6 +3202,12 @@ class App(tk.Tk):
                     cast._watcher = Watcher(self, cast)
                     cast.media_controller.register_status_listener(cast._watcher)
                 self.cfg["last"] = name
+                try:
+                    h = cast.cast_info.host
+                    if _local_ip(h):
+                        self.cfg["last_host"] = h
+                except Exception:
+                    pass
                 save_cfg(self.cfg)
                 self.cur_dev = name
                 self.set_online(True)
