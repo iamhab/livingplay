@@ -69,9 +69,17 @@ Resumo:
 4. Quando o Firewall do Windows perguntar, permita **apenas em Redes privadas**.
 5. Dê dois cliques em **`criar-atalho.bat`** para ter o Livingplay na Área de Trabalho e no Menu Iniciar.
 
-## Como funciona
+## Documentação (por onde começar)
 
-O resumo técnico (módulos, caminho de um vídeo do link até a TV, arquivos gravados no computador e modelo de segurança) está em [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md). O guia técnico completo (arquitetura, fluxo de dados, gargalos e melhorias) está em [`docs/GUIA-TECNICO.md`](docs/GUIA-TECNICO.md). O histórico de versões está em [`CHANGELOG.md`](CHANGELOG.md).
+| Quero... | Leia |
+| --- | --- |
+| Instalar e abrir o programa | [`docs/INSTALAR.md`](docs/INSTALAR.md) |
+| Entender rápido como ele funciona por dentro | [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md) |
+| Ver arquitetura, fluxo de dados, gargalos e melhorias | [`docs/GUIA-TECNICO.md`](docs/GUIA-TECNICO.md) |
+| Ver o que mudou em cada versão | [`CHANGELOG.md`](CHANGELOG.md) |
+| Ver os números da otimização de desempenho (antes e depois) | [`bench/RELATORIO-FINAL.md`](bench/RELATORIO-FINAL.md) |
+| Medir o desempenho no meu computador | [`bench/README.md`](bench/README.md) |
+| Contribuir ou relatar um problema | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## Cookies (opcional, avançado)
 
@@ -135,7 +143,7 @@ No ready-made installer: you install from source in about 10 minutes. **Full ste
 
 ### How it works
 
-See [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md) (English summary at the end) and [`CHANGELOG.md`](CHANGELOG.md).
+See [`docs/COMO-FUNCIONA.md`](docs/COMO-FUNCIONA.md) (English summary at the end) and [`CHANGELOG.md`](CHANGELOG.md). Full technical guide (Portuguese): [`docs/GUIA-TECNICO.md`](docs/GUIA-TECNICO.md). Performance results: [`bench/RELATORIO-FINAL.md`](bench/RELATORIO-FINAL.md).
 
 ### Limitations
 
