@@ -51,6 +51,10 @@ class Blocked(Exception):
     pass
 
 
+class Preempted(Exception):
+    """O download foi interrompido de propósito (o que você pediu agora passa na frente); o .part fica guardado."""
+
+
 class Refused(Exception):
     """O download não deu certo, mas a TV talvez consiga tocar pelo aplicativo do YouTube dela."""
 
@@ -835,16 +839,23 @@ def _cached(vid, mode):
     return None
 
 
-def _download(url, ffmpeg, deno_path, mode, progress=None):
+PREEMPT_UNTIL = 90  # % já baixado a partir do qual vale mais terminar do que interromper
+
+
+def _download(url, ffmpeg, deno_path, mode, progress=None, stop=None):
     os.makedirs(CFGS["cache"], exist_ok=True)
     audio = mode == "audio"
     fmt = fmt_for(mode)
 
     def hook(d):
-        if progress and d.get("status") == "downloading":
+        if d.get("status") == "downloading":
             tot = d.get("total_bytes") or d.get("total_bytes_estimate")
-            if tot:
-                progress(int(d.get("downloaded_bytes", 0) * 100 / tot))
+            pct = int(d.get("downloaded_bytes", 0) * 100 / tot) if tot else 0
+            if progress and tot:
+                progress(pct)
+            if stop and pct < PREEMPT_UNTIL and stop():
+                from yt_dlp.utils import DownloadCancelled
+                raise type("PreemptedDownload", (Preempted, DownloadCancelled), {})("preempted")
     live = []
 
     def no_live(info, *, incomplete=False):  # transmissão ao vivo não termina de baixar nunca
@@ -882,7 +893,7 @@ def _download(url, ffmpeg, deno_path, mode, progress=None):
     return d
 
 
-def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None):
+def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None, stop=None):
     """Devolve a mídia já baixada. Se ela já está na pasta, não pede nada ao site."""
     vid = vid or video_id(url)
     c = _cached(vid, mode) if vid else None
@@ -890,7 +901,9 @@ def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None
         return c
     pace()
     try:
-        return _download(url, ffmpeg, deno_path, mode, progress)
+        return _download(url, ffmpeg, deno_path, mode, progress, stop)
+    except Preempted:
+        raise
     except Exception as e:
         # atualizar o yt-dlp resolve mudanças do site; não resolve bloqueio, vídeo removido nem falta de rede
         if UPDATED["done"] or yt_guard.classify(e) not in ("other", "refused"):
@@ -899,7 +912,7 @@ def fetch_video(url, vid, ffmpeg, deno_path, mode, progress=None, on_update=None
         if on_update:
             on_update()
         if update_ytdlp():
-            return _download(url, ffmpeg, deno_path, mode, progress)
+            return _download(url, ffmpeg, deno_path, mode, progress, stop)
         raise
 
 
@@ -1580,6 +1593,7 @@ class App(tk.Tk):
         self.yt_follow = None  # acompanhamento quando a própria TV está tocando pelo YouTube
         self.new_downloads = set()  # vídeos baixados desde que o programa abriu (para perguntar ao fechar)
         self.tv_gens = {}
+        self.play_gen, self.fg_wait, self._fg_lock, self._tl = 0, 0, threading.Lock(), threading.local()
         self._asking = self._delete_new = False
         self.latency, self.adjust = 2.0, float(self.cfg.get("adjust", 0))
         self.lookahead = int(self.cfg.get("lookahead", 3))
@@ -3340,7 +3354,19 @@ class App(tk.Tk):
                 if not quiet and p // 25 != last["b"]:
                     last["b"] = p // 25
                     self.msg(T("downloading", p=p))
-            with self.fetch_lock:
+            gen = getattr(self._tl, "gen", None)
+            with self._fg_lock:
+                self.fg_wait += 0 if quiet else 1
+            try:
+                self.fetch_lock.acquire()
+            finally:
+                with self._fg_lock:
+                    self.fg_wait -= 0 if quiet else 1
+            try:
+                if gen is not None and gen != self.play_gen:
+                    raise Preempted()  # você já pediu outra coisa: não baixa o que ficou para trás
+                if quiet and self.fg_wait > 0:
+                    raise Preempted()  # alguém espera para tocar agora: o adiantado fica para depois
                 inf = self.offline_info(t)
                 if not inf:
                     if self.pause_dl.paused():  # outro download foi bloqueado enquanto este esperava a vez
@@ -3348,9 +3374,13 @@ class App(tk.Tk):
                     try:
                         inf = fetch_video(t["url"], t.get("id"), self.tools[0], self.tools[1],
                                           mkey(), prog,
-                                          lambda: self.msg(T("updating_yt")))
+                                          lambda: self.msg(T("updating_yt")),
+                                          (lambda: self.fg_wait > 0) if quiet else
+                                          (lambda: gen is not None and gen != self.play_gen))
                         self.pause_dl.success()
                         self.new_downloads.add(inf["path"])
+                    except Preempted:
+                        raise
                     except Exception as e:
                         kind = yt_guard.classify(e)
                         if kind == "block":
@@ -3361,6 +3391,8 @@ class App(tk.Tk):
                         if kind == "refused":
                             self.note_block(refusal=True)
                         raise Refused(str(e))
+            finally:
+                self.fetch_lock.release()
         self.cache[k] = inf
         return inf
 
@@ -4691,8 +4723,8 @@ class App(tk.Tk):
                         if online:
                             self.pause_dl.count_background()
                         self.get_info(t, quiet=True)
-                    except Blocked:
-                        pass
+                    except (Blocked, Preempted):
+                        pass  # Preempted: você pediu algo agora; este continua depois, de onde parou
                     except Refused as e:
                         self.failed.add(tkey(t))
                         if not (self.direct_ok() and CFGS.get("yt_mode") != "download"):  # senão a TV toca
