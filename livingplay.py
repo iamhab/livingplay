@@ -3446,42 +3446,70 @@ class App(tk.Tk):
         self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=title) + " · " + T("via_tv_youtube"))
 
     def play_index(self, i, start=0):
-        with self.play_lock:
-            device = self.cast
-            if not device or self.closing:
+        """Toca o item i. Só o envio do comando à TV fica sob play_lock; baixar, converter e gerar capa/legenda
+        acontecem fora dela, e cada pedido novo (ou parar, desconectar, fechar) invalida o anterior pelo número
+        de geração, que então descarta o que já tinha preparado sem tocar."""
+        device = self.cast
+        if not device or self.closing:
+            return
+        with self._fg_lock:
+            self.play_gen += 1
+            gen = self.play_gen
+        self._tl.gen = gen
+        try:
+            self._play_index(i, start, device, gen)
+        except Preempted:
+            pass  # chegou um pedido mais novo enquanto este baixava
+        finally:
+            self._tl.gen = None
+
+    def _play_index(self, i, start, device, gen):
+        def stale():
+            return self.cast is not device or self.closing or gen != self.play_gen
+
+        self.claim(device)
+        self.yt_follow = None
+        offline_only, tried, last_err, in_a_row = False, 0, "", 0
+        while 0 <= i < len(self.tracks) and tried < len(self.tracks):
+            if stale():  # desconectou, fechou, parou ou pediram outra coisa no meio do caminho
                 return
-            self.claim(device)
-            self.yt_follow = None
-            offline_only, tried, last_err, in_a_row = False, 0, "", 0
-            while 0 <= i < len(self.tracks) and tried < len(self.tracks):
-                if self.cast is not device or self.closing:  # desconectou ou fechou no meio do caminho
+            tried += 1
+            t = self.tracks[i]
+            try:
+                self.armed = False
+                if offline_only:
+                    info = self.offline_info(t)
+                    if not info:
+                        i += 1
+                        continue
+                else:
+                    self.msg(T("preparing_item", i=i + 1, n=len(self.tracks), t=t["title"]))
+                    info = self.source_for(t)
+                if stale():
                     return
-                tried += 1
-                t = self.tracks[i]
-                try:
-                    self.armed = False
-                    if offline_only:
-                        info = self.offline_info(t)
-                        if not info:
-                            i += 1
-                            continue
-                    else:
-                        self.msg(T("preparing_item", i=i + 1, n=len(self.tracks), t=t["title"]))
-                        info = self.source_for(t)
-                    if self.cast is not device or self.closing:
-                        return
-                    if info is None:
-                        try:
+                if info is None:
+                    try:
+                        with self.play_lock:
+                            if stale():
+                                return
                             self.play_on_tv_youtube(i, t, start)
+                        return
+                    except Exception:
+                        # no modo "sempre pela TV" ainda resta baixar; nos outros o download já foi tentado
+                        if CFGS.get("yt_mode") != "direct" or t.get("list"):
+                            raise
+                        log(traceback.format_exc())
+                        info = self.get_info(t)
+                        if stale():
                             return
-                        except Exception:
-                            # no modo "sempre pela TV" ainda resta baixar; nos outros o download já foi tentado
-                            if CFGS.get("yt_mode") != "direct" or t.get("list"):
-                                raise
-                            log(traceback.format_exc())
-                            info = self.get_info(t)
-                    screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
-                    self.cur_screen, self.next_path = screen or "", info["path"]  # a limpeza não pode apagar
+                screen = self.visual_for(info) if info["ctype"].startswith("audio") else None
+                sub = None if screen or info["ctype"].startswith("audio") else self.subs_for(t)
+                if stale():
+                    return
+                self.cur_screen, self.next_path = screen or "", info["path"]  # a limpeza não pode apagar
+                with self.play_lock:
+                    if stale():
+                        return
                     stream = self.server.url_for(screen or info["path"], self.cast.cast_info.host)
                     mc = self.cast.media_controller
                     device._lp_used = True
@@ -3492,7 +3520,6 @@ class App(tk.Tk):
                     if ctype.startswith("audio"):
                         kw["metadata"] = {"metadataType": 3, "title": info["title"],
                                           "artist": info.get("artist", "")}
-                    sub = None if screen or ctype.startswith("audio") else self.subs_for(t)
                     if sub:
                         kw.update(subtitles=self.server.url_for(sub, self.cast.cast_info.host),
                                   subtitles_lang=mediatools.CAST_LANG[CFGS["subs"]], subtitles_mime="text/vtt")
@@ -3517,28 +3544,34 @@ class App(tk.Tk):
                     self.msg(T("playing_item", i=i + 1, n=len(self.tracks), t=info["title"])
                              + (f" · {info['height']}p" if info.get("height") else ""))
                     trim_visuals(screen)
-                    self.request_cleanup()  # fora desta trava: o próximo comando não espera a limpeza
+                self.request_cleanup()  # fora da trava: o próximo comando não espera a limpeza
+                return
+            except Blocked:
+                offline_only = True
+                i += 1
+            except Preempted:
+                raise
+            except Exception as e:
+                if stale():
                     return
-                except Blocked:
+                log(traceback.format_exc())
+                last_err = str(e)[:200]
+                self.msg(T("play_fail", t=t["title"], e=last_err[:150]))
+                self.failed.add(tkey(t))
+                i += 1
+                in_a_row += 1
+                # sem rede, ou muitas falhas seguidas: para, em vez de pedir a fila inteira ao site
+                if yt_guard.classify(e) == "network":
                     offline_only = True
-                    i += 1
-                except Exception as e:
-                    log(traceback.format_exc())
-                    last_err = str(e)[:200]
-                    self.msg(T("play_fail", t=t["title"], e=last_err[:150]))
-                    self.failed.add(tkey(t))
-                    i += 1
-                    in_a_row += 1
-                    # sem rede, ou muitas falhas seguidas: para, em vez de pedir a fila inteira ao site
-                    if yt_guard.classify(e) == "network":
-                        offline_only = True
-                    elif in_a_row >= 5:
-                        break
-            if offline_only and self.pause_dl.paused():
-                hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
-                self.msg(T("stopped_blocked", h=hora))
-            else:
-                self.msg(T("stopped_none", e=last_err or T("unknown")))
+                elif in_a_row >= 5:
+                    break
+        if stale():
+            return
+        if offline_only and self.pause_dl.paused():
+            hora = time.strftime("%H:%M", time.localtime(self.pause_dl.until))
+            self.msg(T("stopped_blocked", h=hora))
+        else:
+            self.msg(T("stopped_none", e=last_err or T("unknown")))
 
     def subs_for(self, t):
         """Legenda (WebVTT) do item, no idioma escolhido em Ajustes; None se desligada ou se não existir."""
@@ -3671,6 +3704,8 @@ class App(tk.Tk):
 
     def stop(self):
         self.armed, self.yt_follow = False, None
+        with self._fg_lock:
+            self.play_gen += 1  # o que ainda estava sendo preparado para tocar deixa de valer
         m = self.mc()
         m and self.bg(m.stop)
 
